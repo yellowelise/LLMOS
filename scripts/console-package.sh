@@ -14,7 +14,7 @@ chmod 755 "$pkg/usr/local/bin/"* "$pkg/usr/local/sbin/"* "$pkg/usr/local/lib/llm
 bash "$repo/scripts/client-bundle.sh" "$pkg"
 cat >"$pkg/DEBIAN/control" <<'CONTROL'
 Package: llmos-console
-Version: 2.1.0
+Version: 2.1.1
 Architecture: amd64
 Maintainer: LLMOS
 Depends: python3, python3-venv, python3-dev, gcc, curl, ca-certificates, sudo, util-linux, kbd, console-setup-linux, git, network-manager, exfatprogs

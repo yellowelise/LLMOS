@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import termios
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -207,7 +208,14 @@ def llama():
     if engine == CUDA:
         args.extend(["-ngl", layers])
     with tempfile.TemporaryFile(mode="w+") as log:
-        result = subprocess.run(args, env=env, stderr=log)
+        # llama-cli disattiva eco e modalità canonica durante la chat.
+        tty_fd = sys.stdin.fileno() if sys.stdin.isatty() else None
+        saved_tty = termios.tcgetattr(tty_fd) if tty_fd is not None else None
+        try:
+            result = subprocess.run(args, env=env, stderr=log)
+        finally:
+            if saved_tty is not None:
+                termios.tcsetattr(tty_fd, termios.TCSANOW, saved_tty)
         if result.returncode not in (0, 130, -2):
             log.seek(0)
             raise ValueError("Il motore si è fermato. " + clean(log.read()[-1500:]))
