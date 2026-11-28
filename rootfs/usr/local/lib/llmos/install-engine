@@ -6,6 +6,19 @@ mkdir -p "$base"
 exec 8>"$base/.install.lock"
 flock 8
 case "$engine" in
+    unsloth)
+        venv="$base/unsloth-2026.11.12-cu128"
+        python3 -m venv "$venv"
+        "$venv/bin/python" -m pip install --no-cache-dir uv==0.13.10
+        TMPDIR="$venv" "$venv/bin/uv" pip install --no-cache --python "$venv/bin/python" \
+            unsloth==2026.11.12 unsloth_zoo==2026.11.12 torch==2.8.0 torchvision==0.23.0 \
+            xformers==0.0.32.post2 transformers==4.57.6 trl==0.24.0 peft==0.18.1 torchao==0.13.0 \
+            bitsandbytes==0.50.2 huggingface-hub==0.36.2
+        (cd "$venv" && "$venv/bin/python" -c 'from unsloth import FastLanguageModel; import torch; assert torch.cuda.is_available(), "CUDA non disponibile"')
+        ln -sfn "$venv" "$base/.unsloth-next"
+        mv -Tf "$base/.unsloth-next" "$base/unsloth"
+        touch "$base/unsloth.ready"
+        ;;
     localai)
         file=$(mktemp "$base/local-ai.XXXXXXXX")
         trap 'rm -f "$file"' EXIT

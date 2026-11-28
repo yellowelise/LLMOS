@@ -48,7 +48,7 @@ case ${1:-menu} in
             /usr/local/lib/llmos/install-engine localai
             rm -f -- "$base/localai/.llama-cpp-installed"
         fi
-        for engine in airllm airllm-cpu exllamav3; do
+        for engine in airllm airllm-cpu exllamav3 unsloth; do
             if [[ -f "$base/engines/$engine.ready" ]]; then /usr/local/lib/llmos/install-engine "$engine"; fi
         done
         echo "Motori utente allineati alle ricette di questa versione di LLMOS."

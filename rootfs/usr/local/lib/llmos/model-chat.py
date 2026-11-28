@@ -1,26 +1,43 @@
 """Interfaccia a turni per i backend Python, eseguita nel runtime selezionato."""
 import argparse
+import os
 from pathlib import Path
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("engine", choices=["airllm", "exllamav3", "tensorrt"])
+    p.add_argument("engine", choices=["airllm", "exllamav3", "tensorrt", "unsloth"])
     p.add_argument("model")
     p.add_argument("--revision", default="main")
     args = p.parse_args()
-    if args.engine == "airllm":
-        from airllm import AutoModel
+    if args.engine in ("airllm", "unsloth"):
+        if args.engine == "unsloth":
+            # Le patch di Unsloth vanno caricate prima di Transformers.
+            cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "llmos/unsloth"
+            cache.mkdir(parents=True, exist_ok=True)
+            os.environ.setdefault("UNSLOTH_COMPILE_LOCATION", str(cache))
+            os.environ.setdefault("UNSLOTH_DISABLE_STATISTICS", "1")
+            from unsloth import FastLanguageModel
+            model, tokenizer = FastLanguageModel.from_pretrained(
+                model_name=args.model, revision=args.revision, max_seq_length=2048,
+                load_in_4bit=True, trust_remote_code=False, use_exact_model_name=True,
+            )
+            FastLanguageModel.for_inference(model)
+        else:
+            from airllm import AutoModel
+            model = AutoModel.from_pretrained(args.model, clean_memory_per_layer=False)
+            tokenizer = model.tokenizer
         import torch
-        model = AutoModel.from_pretrained(args.model, clean_memory_per_layer=False)
 
         def reply(history):
-            inputs = model.tokenizer.apply_chat_template(history, add_generation_prompt=True,
-                                                         return_tensors="pt", return_dict=True).to(model.device)
+            inputs = tokenizer.apply_chat_template(history, add_generation_prompt=True,
+                                                   return_tensors="pt", return_dict=True).to(model.device)
+            if args.engine == "unsloth" and inputs.input_ids.shape[1] + 192 > 2048:
+                raise ValueError("Contesto pieno. Usa /nuova per ricominciare.")
             with torch.inference_mode():
                 result = model.generate(**inputs, max_new_tokens=192, use_cache=True)
             tokens = getattr(result, "sequences", result)[0][inputs.input_ids.shape[1]:]
-            return model.tokenizer.decode(tokens, skip_special_tokens=True)
+            return tokenizer.decode(tokens, skip_special_tokens=True)
     else:
         from transformers import AutoTokenizer
         if args.engine == "exllamav3":

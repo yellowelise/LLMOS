@@ -330,7 +330,8 @@ def gpu_chat(engine):
     if not gpu and engine != "airllm":
         raise ValueError("Serve una GPU NVIDIA visibile a nvidia-smi. Verifica il driver sul sistema installato.")
     defaults = {"airllm": "Qwen/Qwen2.5-0.5B-Instruct", "exllamav3": "turboderp/Qwen3-0.6B-exl3",
-                "tensorrt": "TinyLlama/TinyLlama-1.1B-Chat-v1.0"}
+                "tensorrt": "TinyLlama/TinyLlama-1.1B-Chat-v1.0",
+                "unsloth": "unsloth/Qwen2.5-0.5B-Instruct-bnb-4bit"}
     default = defaults[engine]
     source = choose("Modello locale", ["Cerca su Hugging Face", f"Usa il modello proposto · {default}",
                                       "Inserisci un ID o una directory locale"])
@@ -374,6 +375,12 @@ def gpu_chat(engine):
         subprocess.run(cmd + ["--entrypoint", "python3", "nvcr.io/nvidia/tensorrt-llm/release:1.3.0",
                               "/chat.py", engine, model], check=True)
         return
+    if engine == "unsloth":
+        if ensure_engine(engine):
+            subprocess.run([ENGINES / engine / "bin/python", LIB / "model-chat.py", engine, model,
+                            "--revision", revision], check=True,
+                           env={**os.environ, "CUDA_VISIBLE_DEVICES": str(gpu[0])})
+        return
     runtime = "torch28" if gpu else "torch28-cpu"
     if ensure_engine(engine if gpu else "airllm-cpu"):
         args = [ENGINES / runtime / "bin/python", LIB / "model-chat.py", engine, model]
@@ -388,11 +395,11 @@ def gpu_chat(engine):
 def local():
     names = ["llama.cpp · GGUF · CPU/CUDA", "AirLLM · pesi HF a strati · CPU/CUDA",
              "LocalAI · server GGUF e chat su localhost", "TensorRT-LLM · container NVIDIA",
-             "ExLlamaV3 · pesi EXL3 · NVIDIA"]
+             "ExLlamaV3 · pesi EXL3 · NVIDIA", "Unsloth Inference · Transformers / LoRA · NVIDIA"]
     index = choose("Motore per la chat locale", names)
     if index is not None:
         [llama, lambda: gpu_chat("airllm"), localai, lambda: gpu_chat("tensorrt"),
-         lambda: gpu_chat("exllamav3")][index]()
+         lambda: gpu_chat("exllamav3"), lambda: gpu_chat("unsloth")][index]()
 
 
 def project():

@@ -60,7 +60,7 @@ install -m644 "$repo/licenses/Qwen2.5-0.5B-Instruct.txt" "$share/LICENSE-Qwen"
 install -m644 "$repo/README.md" "$share/README.md"
 # Processi e mount del chroot restano nello spazio dei nomi della build.
 unshare --mount --propagation private bash "$repo/scripts/network-chroot.sh" "$root"
-package=llmos-console_2.1.1_amd64.deb
+package=llmos-console_2.2.0_amd64.deb
 bash "$repo/scripts/console-package.sh" "$work/pkg" "$out/$package" "$cpu"
 install -m644 "$out/$package" "$root/tmp/$package"
 chroot "$root" dpkg -i "/tmp/$package"
@@ -82,7 +82,7 @@ chmod 755 "$work/init/usr/bin/llmos-welcome"
 chmod u+w "$media/install/initrd.gz"
 (cd "$work/init"; find . -type f -print0 | cpio --null -o --format=newc --owner=0:0 | gzip -n) >> "$media/install/initrd.gz"
 mksquashfs "$root" "$media/live/filesystem.squashfs" -comp zstd -Xcompression-level 10 -noappend -no-progress -processors "${LLMOS_JOBS:-4}"
-name=LLMOS-13.8-r2.3-amd64.iso
+name=LLMOS-13.8-r2.4-amd64.iso
 xorriso -osirrox on -indev debian.iso -extract / "$work/tree"
 chmod -R u+w "$work/tree"
 cp -r "$media/." "$work/tree/"

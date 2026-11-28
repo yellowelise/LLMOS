@@ -135,11 +135,14 @@ def select_variant(engine, repo, filters, choose):
     info, _ = request(f"{MODELS}/{repo}?blobs=true")
     files = {item["rfilename"]: item.get("size", 0) for item in info.get("siblings", [])}
     weights = [size for name, size in files.items() if re.fullmatch(r"model(?:-\d+-of-\d+)?\.safetensors", name)]
+    if engine == "unsloth" and {"adapter_config.json", "adapter_model.safetensors"} <= files.keys():
+        print(f"{repo} · adattatore LoRA, richiede anche i pesi del modello base.")
+        return repo, info["sha"], None
     if "config.json" not in files or not weights:
         print("Nessun checkpoint Transformers standard in safetensors. Scegli un altro modello.")
         return None
     print(f"{repo} · pesi {sum(weights) / 1e9:.2f} GB")
-    return repo, "main", None
+    return repo, info["sha"] if engine == "unsloth" else "main", None
 
 
 def results(engine, filters, choose):
