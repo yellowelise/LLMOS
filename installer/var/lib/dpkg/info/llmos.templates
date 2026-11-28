@@ -1,0 +1,14 @@
+Template: llmos/title
+Type: title
+Description: L L M O S    /    Installazione
+
+Template: llmos/welcome
+Type: note
+Description: LLMOS    /    Installazione accanto al sistema principale
+ Prepara spazio non allocato sul disco dal sistema principale.
+ Nel partizionamento manuale crea la radice (/) nello spazio libero.
+ .
+ Su UEFI riutilizza la partizione EFI esistente senza formattarla.
+ Controlla i dispositivi e le modifiche nel riepilogo prima di confermare.
+ .
+ Per provare la chat senza installare, riavvia e scegli LLMOS Live.

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Eseguito da Debian Installer sul target appena copiato.
+set -eu
+install -m 644 /usr/local/share/llmos/debian.sources /etc/apt/sources.list.d/debian.sources
+# apt-setup può aver generato un secondo elenco tradizionale nella destinazione.
+if [ -s /etc/apt/sources.list ]; then
+    mv /etc/apt/sources.list /etc/apt/sources.list.debian-installer
+fi
+systemctl enable NetworkManager
+systemctl set-default multi-user.target
+update-grub

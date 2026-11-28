@@ -1,0 +1,53 @@
+#!/usr/bin/python3
+"""Monta esclusivamente la partizione exFAT progetti di un supporto LLMOS."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+def output(*cmd):
+    return subprocess.check_output(cmd, text=True).strip()
+
+
+def main():
+    uid = int(os.environ["SUDO_UID"])
+    gid = int(os.environ["SUDO_GID"])
+    disks = json.loads(output("lsblk", "-Jpo", "NAME,TYPE,LABEL,FSTYPE,RM,TRAN"))["blockdevices"]
+    medium = Path("/run/live/medium")
+    source = output("findmnt", "-nro", "SOURCE", "-M", medium) if medium.is_mount() else None
+    candidates = []
+    for disk in disks:
+        entries = disk.get("children", [])
+        if source:
+            if source not in [disk["name"], *(item["name"] for item in entries)]:
+                continue
+        elif not (disk["rm"] or disk["tran"] == "usb"):
+            continue
+        for item in entries:
+            if item["label"] == "LLMOSDATA" and item["fstype"] == "exfat":
+                candidates.append(item["name"])
+    if not candidates:
+        return 3
+    if len(candidates) != 1:
+        sys.exit("Più volumi LLMOSDATA collegati. Collega la sola chiavetta del progetto.")
+    target = Path("/run/llmos-projects") / str(uid)
+    target.mkdir(parents=True, exist_ok=True)
+    if target.is_mount():
+        if output("findmnt", "-nro", "SOURCE", "-M", target) != candidates[0]:
+            sys.exit("Il punto di mount è già occupato da un altro volume.")
+    else:
+        subprocess.run(["mount", "-t", "exfat", "-o", f"uid={uid},gid={gid},umask=077,nosuid,nodev",
+                        candidates[0], target], check=True)
+    print(target)
+    return 0
+
+
+if __name__ == "__main__":
+    if os.geteuid() or "SUDO_UID" not in os.environ:
+        sys.exit("Avvia da llmos come utente della console.")
+    with open("/run/llmos-volume.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        sys.exit(main())

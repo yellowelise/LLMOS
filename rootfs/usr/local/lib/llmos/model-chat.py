@@ -1,0 +1,77 @@
+"""Interfaccia a turni per i backend Python, eseguita nel runtime selezionato."""
+import argparse
+from pathlib import Path
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("engine", choices=["airllm", "exllamav3", "tensorrt"])
+    p.add_argument("model")
+    p.add_argument("--revision", default="main")
+    args = p.parse_args()
+    if args.engine == "airllm":
+        from airllm import AutoModel
+        import torch
+        model = AutoModel.from_pretrained(args.model, clean_memory_per_layer=False)
+
+        def reply(history):
+            inputs = model.tokenizer.apply_chat_template(history, add_generation_prompt=True,
+                                                         return_tensors="pt", return_dict=True).to(model.device)
+            with torch.inference_mode():
+                result = model.generate(**inputs, max_new_tokens=192, use_cache=True)
+            tokens = getattr(result, "sequences", result)[0][inputs.input_ids.shape[1]:]
+            return model.tokenizer.decode(tokens, skip_special_tokens=True)
+    else:
+        from transformers import AutoTokenizer
+        if args.engine == "exllamav3":
+            from huggingface_hub import snapshot_download
+            from exllamav3 import Config, Model, Cache, Tokenizer, Generator
+            path = args.model if Path(args.model).is_dir() else snapshot_download(args.model, revision=args.revision)
+            config = Config.from_directory(path)
+            model = Model.from_config(config)
+            cache = Cache(model, max_num_tokens=4096)
+            model.load(progressbar=True)
+            generator = Generator(model=model, cache=cache, tokenizer=Tokenizer.from_config(config))
+            tokenizer = AutoTokenizer.from_pretrained(path)
+
+            def generate(prompt):
+                return generator.generate(prompt=prompt, max_new_tokens=192, completion_only=True,
+                                          encode_special_tokens=True, stop_conditions=config.eos_token_id_list)
+        else:
+            from tensorrt_llm import LLM, SamplingParams
+            model = LLM(model=args.model, max_batch_size=1, max_seq_len=4096)
+            tokenizer = AutoTokenizer.from_pretrained(args.model)
+
+            def generate(prompt):
+                return next(iter(model.generate([prompt], SamplingParams(max_tokens=192)))).outputs[0].text
+
+        def reply(history):
+            prompt = tokenizer.apply_chat_template(history, tokenize=False, add_generation_prompt=True)
+            if len(tokenizer.encode(prompt)) + 192 > 4096:
+                raise ValueError("Contesto pieno. Usa /nuova per ricominciare.")
+            return generate(prompt)
+
+    history = []
+    print("Chat locale · /nuova ricomincia · /esci termina", flush=True)
+    while True:
+        try:
+            prompt = input("tu › ").strip()
+        except (EOFError, KeyboardInterrupt):
+            break
+        if not prompt or prompt == "/esci":
+            break
+        if prompt == "/nuova":
+            history.clear()
+            continue
+        turn = history + [{"role": "user", "content": prompt}]
+        try:
+            response = reply(turn)
+        except ValueError as err:
+            print(err)
+            continue
+        print(response, flush=True)
+        history = turn + [{"role": "assistant", "content": response}]
+
+
+if __name__ == "__main__":
+    main()

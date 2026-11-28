@@ -1,0 +1,55 @@
+#!/bin/bash
+set -euo pipefail
+
+if (( EUID != 0 )); then
+    echo "Usa sudo llmos-setup cuda oppure sudo llmos-setup tensorrt." >&2
+    exit 1
+fi
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+case ${1:-} in
+    codex)
+        codex --version
+        ;;
+    tensorrt)
+        if grep -qw 'boot=live' /proc/cmdline; then
+            echo "Installa LLMOS su disco per configurare Docker e il runtime NVIDIA." >&2
+            exit 1
+        fi
+        apt-get update --error-on=any
+        apt-get install docker.io docker-cli gnupg
+        curl -fsSL --retry 3 -o key https://nvidia.github.io/libnvidia-container/gpgkey
+        echo 'c880576d6cf75a48e5027a871bac70fd0421ab07d2b55f30877b21f1c87959c9  key' | sha256sum -c -
+        gpg --batch --dearmor -o nvidia.gpg key
+        install -m644 nvidia.gpg /usr/share/keyrings/llmos-nvidia.gpg
+        echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/llmos-nvidia.gpg] https://nvidia.github.io/libnvidia-container/stable/deb/amd64 /' >/etc/apt/sources.list.d/llmos-nvidia.list
+        apt-get update --error-on=any
+        apt-get install nvidia-container-toolkit
+        nvidia-ctk runtime configure --runtime=docker
+        systemctl enable --now docker
+        systemctl restart docker
+        ;;
+    cuda)
+        if grep -qw 'boot=live' /proc/cmdline; then
+            echo "Installa LLMOS su disco per conservare driver e modulo kernel al riavvio." >&2
+            exit 1
+        fi
+        apt-get update
+        apt-get install --no-install-recommends linux-headers-amd64 nvidia-kernel-dkms nvidia-smi libcuda1 nvidia-cuda-toolkit-gcc build-essential cmake
+        if ! nvidia-smi -L; then
+            echo "Riavvia con il nuovo kernel e rilancia sudo llmos-setup cuda. Con Secure Boot registra la chiave DKMS come descritto nel README." >&2
+            exit 1
+        fi
+        tar -xzf /usr/local/share/llmos/llama.cpp.tar.gz --strip-components=1
+        cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+            -DGGML_CUDA=ON -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/cuda-g++ \
+            -DCMAKE_CUDA_ARCHITECTURES=native -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF
+        cmake --build build --target llama-cli -j "${LLMOS_JOBS:-2}"
+        build/bin/llama-cli --list-devices | tee devices.txt
+        grep -Eq 'CUDA[0-9]+:' devices.txt || { echo "Nessun dispositivo CUDA utilizzabile."; exit 1; }
+        install -m 755 build/bin/llama-cli /usr/local/lib/llmos/llama-cli-cuda.new
+        mv -f /usr/local/lib/llmos/llama-cli-cuda.new /usr/local/lib/llmos/llama-cli-cuda
+        ;;
+    *) echo "Uso: sudo llmos-setup {cuda|tensorrt|codex}" >&2; exit 2 ;;
+esac

@@ -1,0 +1,479 @@
+#!/usr/bin/python3
+"""Console interattiva di LLMOS."""
+import argparse
+import getpass
+import hashlib
+import json
+import os
+import re
+import socket
+import time
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib/llmos"))
+import hub_catalog
+
+@dataclass(frozen=True)
+class Model:
+    size: str
+    revision: str
+    sha256: str
+    nbytes: int
+    ram: float
+    vram: float
+
+    @property
+    def name(self):
+        return f"Qwen2.5-{self.size}-Instruct"
+
+    @property
+    def filename(self):
+        return f"{self.name}-Q4_K_M.gguf"
+
+
+MODELS = (
+    Model("0.5B", "41ba88dbac95fed2528c92514c131d73eb5a174b",
+          "6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653", 397808192, 0.9, 0.9),
+    Model("3B", "f302c64a2269a69fb27b2f9473b362f5bb8e78d8",
+          "9c9f56a391a3abbd5b89d0245bf6106081bcc3173119d4229235dd9d23253f94", 1929903264, 3.5, 3.1),
+    Model("7B", "8911e8a47f92bac19d6f5c64a2e2095bd2f7d031",
+          "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423", 4683074240, 7.0, 6.1),
+)
+PROVIDERS = {
+    "OpenRouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
+    "Regolo.ai": ("https://api.regolo.ai/v1", "REGOLO_API_KEY"),
+    "OpenAI": ("https://api.openai.com/v1", "OPENAI_API_KEY"),
+}
+CPU = Path("/usr/local/lib/llmos/llama-cli")
+CUDA = CPU.with_name("llama-cli-cuda")
+SHARED = Path("/usr/local/share/llmos/models")
+CACHE = Path(os.environ.get("LLMOS_MODEL_DIR", Path.home() / ".local/share/llmos/models"))
+
+
+def choose(title, entries):
+    print(f"\n{title}")
+    for i, label in enumerate(entries, 1):
+        print(f"  {i}  {label}")
+    while True:
+        answer = input("Scelta [Invio per uscire] › ").strip()
+        if not answer:
+            return None
+        if answer.isascii() and answer.isdigit() and 1 <= int(answer) <= len(entries):
+            return int(answer) - 1
+        print("Scegli un numero dell’elenco.")
+
+
+def hardware():
+    ram = next(int(line.split()[1]) / 1024**2 for line in
+               Path("/proc/meminfo").read_text().splitlines() if line.startswith("MemAvailable:"))
+    devices = []
+    if shutil.which("nvidia-smi"):
+        try:
+            result = subprocess.run(["nvidia-smi", "--query-gpu=index,name,memory.free",
+                                     "--format=csv,noheader,nounits"], capture_output=True,
+                                    text=True, timeout=5, check=True)
+            for line in result.stdout.splitlines():
+                index, name, mib = line.split(",", 2)
+                devices.append((int(index), name.strip(), int(mib) / 1024))
+        except (ValueError, OSError, subprocess.SubprocessError):
+            pass
+    return ram, max(devices, key=lambda gpu: gpu[2], default=None)
+
+
+def recommendation():
+    ram, gpu = hardware()
+    print(f"RAM disponibile {ram:.1f} GiB")
+    if gpu:
+        print(f"{gpu[1]} · {gpu[2]:.1f} GiB di VRAM libera")
+    for model in reversed(MODELS):
+        if gpu and CUDA.is_file() and ram >= 0.9 and gpu[2] >= model.vram:
+            print(f"Consigliato {model.name} su CUDA · contesto 2048")
+            return model
+    for model in reversed(MODELS):
+        if ram >= model.ram:
+            print(f"Consigliato {model.name} su CPU · contesto 2048")
+            return model
+    print("Memoria disponibile ridotta. Valuta un provider remoto.")
+    return None
+
+
+def model_path(model):
+    for folder in (SHARED, CACHE):
+        path = folder / model.filename
+        if path.is_file() and path.stat().st_size == model.nbytes:
+            return path
+    return None
+
+
+def download(model, url, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(target.parent).free < model.nbytes + 32 * 1024**2:
+        raise ValueError(f"Spazio insufficiente in {target.parent}. Scegli un disco con LLMOS_MODEL_DIR.")
+    digest = hashlib.sha256()
+    with tempfile.NamedTemporaryFile(dir=target.parent, suffix=".part", delete=False) as tmp:
+        partial = Path(tmp.name)
+    try:
+        with urllib.request.urlopen(url, timeout=60) as response, partial.open("wb") as dest:
+            count = 0
+            while block := response.read(4 * 1024**2):
+                dest.write(block)
+                digest.update(block)
+                count += len(block)
+                print(f"\rDownload {count / model.nbytes:.0%}", end="", flush=True)
+        print()
+        if count != model.nbytes or digest.hexdigest() != model.sha256:
+            raise ValueError("Verifica SHA-256 fallita. Riprova il download.")
+        return partial.replace(target)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def select_gguf():
+    preferred = recommendation()
+    labels = [f"{m.name} Q4_K_M · {m.nbytes / 1e9:.2f} GB"
+              + (" · disponibile" if model_path(m) else " · Hugging Face")
+              + (" · consigliato" if m == preferred else "") for m in MODELS]
+    index = choose("Modello locale", ["Cerca su Hugging Face"] + labels +
+                   ["GGUF scaricati dal catalogo", "Apri un altro file GGUF"])
+    if index is None:
+        return
+    hub_cache = CACHE / "hub"
+    if index == 0:
+        selection = hub_catalog.browse("gguf", choose)
+        if not selection:
+            return
+        _, _, weight = selection
+        for preset in MODELS:
+            if weight.sha256 == preset.sha256 and (existing := model_path(preset)):
+                print("Già disponibile su questo sistema.")
+                return existing, preset
+        path = hub_cache / weight.cache_name
+        if path.is_file() and path.stat().st_size == weight.nbytes:
+            return path, None
+        if input(f"Scaricare {weight.filename} ({weight.nbytes / 1e9:.2f} GB)? [s/N] ").lower() != "s":
+            return
+        return download(weight, weight.url, path), None
+    if index == len(MODELS) + 1:
+        files = sorted(p for p in hub_cache.rglob("*") if p.suffix.lower() == ".gguf" and p.is_file())
+        if not files:
+            print("Nessun GGUF scaricato dal catalogo.")
+            return
+        path = hub_catalog.pick_item("GGUF disponibili offline", files,
+                                     lambda p: f"{p.relative_to(hub_cache).parts[0]}/{p.name} · {p.stat().st_size / 1e9:.2f} GB",
+                                     choose)
+        return (path, None) if path else None
+    model = MODELS[index - 1] if index <= len(MODELS) else None
+    if model:
+        path = model_path(model)
+        if not path:
+            if input("Scaricare il modello? [s/N] ").strip().lower() != "s":
+                return
+            url = f"https://huggingface.co/bartowski/{model.name}-GGUF/resolve/{model.revision}/{model.filename}"
+            path = download(model, url, CACHE / model.filename)
+    else:
+        path = Path(input("Percorso GGUF › ").strip()).expanduser().resolve()
+        if path.suffix.lower() != ".gguf" or not path.is_file():
+            raise ValueError("Specifica un file .gguf esistente.")
+    return path, model
+
+
+def llama():
+    selection = select_gguf()
+    if not selection:
+        return
+    path, model = selection
+    _, gpu = hardware()
+    engine, layers = CPU, "0"
+    env = os.environ.copy()
+    if gpu and CUDA.is_file():
+        fits = model is not None and gpu[2] >= model.vram
+        options = ["CUDA", "CPU"] if fits else ["CPU", "CUDA"]
+        index = choose("Motore di inferenza", options)
+        if index is None:
+            return
+        if options[index] == "CUDA":
+            engine, layers = CUDA, "99"
+            env["CUDA_VISIBLE_DEVICES"] = str(gpu[0])
+    print("Chat locale · Ctrl+C per interrompere.", flush=True)
+    args = [engine, "-m", path, "-cnv", "-c", "2048", "--offline", "--no-display-prompt",
+            "-sys", "Rispondi in italiano, salvo diversa richiesta."]
+    if engine == CUDA:
+        args.extend(["-ngl", layers])
+    with tempfile.TemporaryFile(mode="w+") as log:
+        result = subprocess.run(args, env=env, stderr=log)
+        if result.returncode not in (0, 130, -2):
+            log.seek(0)
+            raise ValueError("Il motore si è fermato. " + clean(log.read()[-1500:]))
+
+
+def clean(value):
+    return "".join(char for char in value if char.isprintable() or char in "\n\t")
+
+
+def cloud(provider):
+    base, variable = PROVIDERS[provider]
+    print(f"Conversazione inviata a {provider}. /esci torna alla console.")
+    key = os.environ.get(variable) or getpass.getpass(f"Chiave {provider} (solo in memoria) › ")
+    if not key:
+        return
+    model = input("ID modello del provider › ").strip()
+    if not model:
+        return
+    api_chat(provider, base, key, model)
+
+
+def api_chat(provider, base, key, model):
+    history = []
+    while True:
+        prompt = input("tu › ").strip()
+        if prompt == "/esci" or not prompt:
+            return
+        messages = history + [{"role": "user", "content": prompt}]
+        body = json.dumps({"model": model, "messages": messages}).encode()
+        headers = {"Content-Type": "application/json"}
+        if key:
+            headers["Authorization"] = "Bearer " + key
+        req = urllib.request.Request(base + "/chat/completions", data=body, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=1200 if provider == "LocalAI" else 180) as response:
+                reply = json.load(response)["choices"][0]["message"]["content"]
+            if not isinstance(reply, str):
+                raise ValueError("Il modello non ha restituito testo.")
+        except urllib.error.HTTPError as err:
+            detail = clean(err.read(1000).decode(errors="replace")) if provider == "LocalAI" else err.reason
+            print(f"{provider} · HTTP {err.code} · {detail}")
+            return
+        print(f"\n{clean(reply)}\n")
+        history = messages + [{"role": "assistant", "content": reply}]
+
+
+LIB = Path("/usr/local/lib/llmos")
+DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "llmos"
+ENGINES = DATA / "engines"
+CLIENTS = {"OpenCode": "opencode", "Codex": "codex", "Claude Code": "claude", "Gemini CLI": "gemini"}
+
+
+def ensure_engine(engine):
+    marker = ENGINES / ("local-ai" if engine == "localai" else engine + ".ready")
+    if not marker.exists():
+        print(f"Installazione di {engine} in {ENGINES}. I runtime PyTorch/CUDA richiedono diversi GiB.")
+        if input("Scaricare e installare? [s/N] ").lower() != "s":
+            return False
+        subprocess.run([LIB / "install-engine", engine], check=True)
+    return True
+
+
+def localai():
+    selection = select_gguf()
+    if not selection or not ensure_engine("localai"):
+        return
+    path, _ = selection
+    state = DATA / "localai"
+    (state / "backends").mkdir(parents=True, exist_ok=True)
+    backend = state / ".llama-cpp-installed"
+    if not backend.exists():
+        subprocess.run([ENGINES / "local-ai", "backends", "install", "llama-cpp"], cwd=state, check=True)
+        backend.touch()
+    with tempfile.TemporaryDirectory(dir=state) as tmp:
+        models = Path(tmp)
+        (models / "llmos.gguf").symlink_to(path.resolve())
+        (models / "llmos.yaml").write_text("name: llmos\nbackend: llama-cpp\nparameters:\n  model: llmos.gguf\ncontext_size: 2048\n")
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        base = f"http://127.0.0.1:{port}"
+        print(f"LocalAI · {base}/v1 · al primo avvio il backend richiede Internet.")
+        with (state / "server.log").open("w") as log:
+            server = subprocess.Popen([ENGINES / "local-ai", "run", "--address", f"127.0.0.1:{port}",
+                                       "--models-path", models], cwd=state, stdout=log, stderr=subprocess.STDOUT,
+                                      start_new_session=True)
+            try:
+                deadline = time.monotonic() + 180
+                while time.monotonic() < deadline and server.poll() is None:
+                    try:
+                        with urllib.request.urlopen(base + "/readyz", timeout=2):
+                            break
+                    except OSError:
+                        time.sleep(1)
+                else:
+                    raise ValueError(f"Avvio LocalAI fallito. Consulta {log.name}")
+                api_chat("LocalAI", base + "/v1", None, "llmos")
+            finally:
+                import signal
+                try:
+                    os.killpg(server.pid, signal.SIGTERM)
+                    server.wait(timeout=12)
+                except subprocess.TimeoutExpired:
+                    os.killpg(server.pid, signal.SIGKILL)
+                    server.wait()
+                except ProcessLookupError:
+                    pass
+
+
+def gpu_chat(engine):
+    gpu = hardware()[1]
+    if not gpu and engine != "airllm":
+        raise ValueError("Serve una GPU NVIDIA visibile a nvidia-smi. Verifica il driver sul sistema installato.")
+    defaults = {"airllm": "Qwen/Qwen2.5-0.5B-Instruct", "exllamav3": "turboderp/Qwen3-0.6B-exl3",
+                "tensorrt": "TinyLlama/TinyLlama-1.1B-Chat-v1.0"}
+    default = defaults[engine]
+    source = choose("Modello locale", ["Cerca su Hugging Face", f"Usa il modello proposto · {default}",
+                                      "Inserisci un ID o una directory locale"])
+    if source is None:
+        return
+    revision = "main"
+    if source == 0:
+        selection = hub_catalog.browse(engine, choose)
+        if not selection:
+            return
+        model, revision, _ = selection
+        if input(f"Avviare {model} e scaricare i pesi mancanti? [s/N] ").lower() != "s":
+            return
+    elif source == 1:
+        model = default
+        revision = "4.0bpw" if engine == "exllamav3" else "main"
+    else:
+        model = input("ID Hugging Face o directory locale › ").strip()
+        if not model:
+            return
+    directory = Path(model).expanduser()
+    if directory.is_dir():
+        model = str(directory.resolve())
+    elif not hub_catalog.REPO.fullmatch(model) or ".." in model:
+        raise ValueError("Usa organizzazione/modello o una directory esistente.")
+    if engine == "tensorrt":
+        runtime = (subprocess.run(["sudo", "docker", "info", "--format", "{{json .Runtimes}}"],
+                                  capture_output=True, text=True) if shutil.which("docker") else None)
+        if runtime is None or runtime.returncode or '"nvidia"' not in runtime.stdout:
+            if input("Configurare Docker e NVIDIA Container Toolkit sul sistema installato? [s/N] ").lower() != "s":
+                return
+            subprocess.run(["sudo", "llmos-setup", "tensorrt"], check=True)
+        cache = DATA / "tensorrt"
+        cache.mkdir(parents=True, exist_ok=True)
+        cmd = ["sudo", "docker", "run", "--rm", "-it", "--gpus", "all", "--shm-size=2g", "-w", "/cache",
+               "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/cache", "-e", "HF_HOME=/cache/hf",
+               "-v", f"{cache}:/cache", "-v", f"{LIB}/model-chat.py:/chat.py:ro"]
+        if directory.is_dir():
+            cmd.extend(["-v", f"{model}:/weights:ro"])
+            model = "/weights"
+        subprocess.run(cmd + ["--entrypoint", "python3", "nvcr.io/nvidia/tensorrt-llm/release:1.3.0",
+                              "/chat.py", engine, model], check=True)
+        return
+    runtime = "torch28" if gpu else "torch28-cpu"
+    if ensure_engine(engine if gpu else "airllm-cpu"):
+        args = [ENGINES / runtime / "bin/python", LIB / "model-chat.py", engine, model]
+        if engine == "exllamav3" and not directory.is_dir():
+            if source == 2:
+                revision = "4.0bpw" if model == default else "main"
+                revision = input(f"Revisione EXL3 [{revision}] › ").strip() or revision
+            args.extend(["--revision", revision])
+        subprocess.run(args, check=True)
+
+
+def local():
+    names = ["llama.cpp · GGUF · CPU/CUDA", "AirLLM · pesi HF a strati · CPU/CUDA",
+             "LocalAI · server GGUF e chat su localhost", "TensorRT-LLM · container NVIDIA",
+             "ExLlamaV3 · pesi EXL3 · NVIDIA"]
+    index = choose("Motore per la chat locale", names)
+    if index is not None:
+        [llama, lambda: gpu_chat("airllm"), localai, lambda: gpu_chat("tensorrt"),
+         lambda: gpu_chat("exllamav3")][index]()
+
+
+def project():
+    mounted = subprocess.run(["sudo", "/usr/local/sbin/llmos-volume"], stdout=subprocess.PIPE, text=True)
+    if mounted.returncode == 0:
+        root = Path(mounted.stdout.strip()) / "Progetti"
+    elif mounted.returncode == 3:
+        if "boot=live" in Path("/proc/cmdline").read_text().split():
+            if input("Volume progetti assente. Usare una cartella temporanea per questa sessione? [s/N] ").lower() != "s":
+                return None
+        root = Path.home() / "Progetti"
+    else:
+        raise ValueError("Montaggio della partizione progetti fallito.")
+    root.mkdir(exist_ok=True)
+    folders = sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink())
+    index = choose(str(root), ["Crea progetto"] + [p.name for p in folders])
+    if index is None:
+        return None
+    if index:
+        return folders[index - 1]
+    name = input("Nome progetto › ").strip()
+    if (not re.fullmatch(r"[\w-][\w .-]{0,79}", name) or name.endswith((".", " "))
+            or re.fullmatch(r"(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])", name.split(".")[0])):
+        raise ValueError("Nome progetto non valido per Windows e Linux.")
+    path = root / name
+    path.mkdir()
+    return path
+
+
+def agent(binary, folder):
+    updated = DATA / "cli/current/bin" / binary
+    exe = str(updated) if updated.is_file() else shutil.which(binary)
+    if not exe:
+        raise ValueError(f"Client {binary} assente. Avvia llmos-update client.")
+    if binary == "codex" and subprocess.run([exe, "login", "status"], capture_output=True).returncode:
+        subprocess.run([exe, "login", "--device-auth"], check=True)
+    print(f"Progetto · {folder}", flush=True)
+    subprocess.run([exe], cwd=folder, check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("azione", nargs="?", default="menu", choices=["menu", "hardware", "locale", "progetto", "aggiorna", *CLIENTS.values(), *PROVIDERS])
+    action = parser.parse_args().azione
+    tasks = {"hardware": recommendation, "locale": local, "aggiorna": lambda: subprocess.run(["llmos-update"], check=True),
+             **{p: (lambda name=p: cloud(name)) for p in PROVIDERS}}
+    if action != "menu":
+        if action in tasks:
+            tasks[action]()
+        elif folder := project():
+            if action == "progetto":
+                subprocess.run(["/bin/bash"], cwd=folder)
+            else:
+                agent(action, folder)
+        return
+    folder = None
+    while True:
+        print("\n\033[96;1m██  L L M O S\033[0m   /   CONSOLE DI INFERENZA")
+        labels = ["Chat locale · scegli motore", *PROVIDERS, *CLIENTS, "Scegli o crea progetto", "Hardware", "Rete", "Aggiornamenti", "Shell Debian"]
+        index = choose("Ambiente di lavoro", labels)
+        if index is None:
+            return
+        selected = labels[index]
+        try:
+            if selected in CLIENTS:
+                folder = folder if folder and folder.is_dir() else project()
+                if folder:
+                    agent(CLIENTS[selected], folder)
+            elif selected == "Scegli o crea progetto":
+                folder = project() or folder
+            elif selected == "Shell Debian":
+                if folder:
+                    subprocess.run(["/bin/bash"], cwd=folder)
+                else:
+                    return
+            elif selected == "Rete":
+                subprocess.run(["sudo", "nmtui"], check=True)
+            else:
+                tasks[{"Hardware": "hardware", "Aggiornamenti": "aggiorna", labels[0]: "locale"}.get(selected, selected)]()
+        except KeyboardInterrupt:
+            print()
+        except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as err:
+            print(f"Operazione interrotta · {err}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        print()
+    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as err:
+        sys.exit(f"LLMOS · {err}")

@@ -1,0 +1,57 @@
+#!/bin/bash
+set -euo pipefail
+case ${1:-menu} in
+    menu)
+        printf '1  Debian e pacchetti installati\n2  Quattro client AI\n3  Console LLMOS da pacchetto .deb\n4  Motori opzionali installati\n'
+        read -rp 'Scelta (Invio per uscire) › ' answer
+        case $answer in
+            1) exec "$0" sistema ;;
+            2) exec "$0" client ;;
+            3) read -erp 'Percorso del pacchetto LLMOS › ' file; exec "$0" console "$file" ;;
+            4) exec "$0" motori ;;
+            '') exit ;;
+            *) exit 2 ;;
+        esac
+        ;;
+    sistema)
+        if grep -qw 'boot=live' /proc/cmdline; then
+            echo "La base live è in sola lettura. Per aggiornare il supporto usa una nuova immagine dopo aver copiato i progetti."
+            exit 1
+        fi
+        sudo apt-get update --error-on=any
+        sudo apt-get upgrade
+        ;;
+    client)
+        (( EUID != 0 )) || { echo "Esegui llmos-update client come utente normale."; exit 1; }
+        base="${XDG_DATA_HOME:-$HOME/.local/share}/llmos/cli"
+        mkdir -p "$base"
+        exec 9>"$base/.lock"
+        flock 9
+        stage=$(mktemp -d "$base/release.XXXXXXXX")
+        trap 'rm -rf -- "$stage"' EXIT
+        export PATH="/opt/llmos/node/bin:$PATH"
+        bash /usr/local/lib/llmos/install-clients "$stage" latest
+        ln -sfn "$stage" "$base/.current.new"
+        mv -Tf "$base/.current.new" "$base/current"
+        trap - EXIT
+        echo "Client aggiornati. Le nuove sessioni usano le versioni appena verificate."
+        ;;
+    console)
+        file=$(realpath -e "${2:?specifica il file .deb}")
+        [[ $(dpkg-deb -f "$file" Package) == llmos-console ]] || { echo "Serve llmos-console."; exit 2; }
+        sudo apt install "$file"
+        ;;
+    motori)
+        (( EUID != 0 )) || { echo "Esegui llmos-update motori come utente normale."; exit 1; }
+        base="${XDG_DATA_HOME:-$HOME/.local/share}/llmos"
+        if [[ -x "$base/engines/local-ai" ]]; then
+            /usr/local/lib/llmos/install-engine localai
+            rm -f -- "$base/localai/.llama-cpp-installed"
+        fi
+        for engine in airllm airllm-cpu exllamav3; do
+            if [[ -f "$base/engines/$engine.ready" ]]; then /usr/local/lib/llmos/install-engine "$engine"; fi
+        done
+        echo "Motori utente allineati alle ricette di questa versione di LLMOS."
+        ;;
+    *) echo "Uso: llmos-update [sistema|client|motori|console FILE.deb]"; exit 2 ;;
+esac

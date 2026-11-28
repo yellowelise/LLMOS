@@ -1,0 +1,92 @@
+#!/bin/bash
+# Eseguire su Debian 13 amd64 come root. Il workspace può risiedere su NTFS.
+set -euo pipefail
+test "$(id -u)" = 0 && test "$(dpkg --print-architecture)" = amd64 || { echo "Serve Debian amd64, utente root."; exit 1; }
+repo=$(cd "$(dirname "$0")/.." && pwd)
+cache=/var/cache/llmos
+install -d -m 700 "$cache"
+exec 9>"$cache/build.lock"
+flock 9
+work=$(mktemp -d /var/tmp/llmos-build.XXXXXXXX)
+out=$(mktemp -d "$repo/dist.XXXXXXXX")
+trap 'rm -rf -- "$work" "$out"' EXIT
+cd "$cache"
+
+fetch() {
+    local url=$1 name=$2 digest=$3
+    if ! echo "$digest  $name" | sha256sum --check --status 2>/dev/null; then
+        curl -fL --retry 3 -o "$name.part" "$url"
+        echo "$digest  $name.part" | sha256sum -c -
+        mv "$name.part" "$name"
+    fi
+}
+
+iso=debian-live-13.8.0-amd64-standard.iso
+mirror=${DEBIAN_IMAGE_MIRROR:-https://cdimage.debian.org/debian-cd/13.8.0-live/amd64/iso-hybrid}
+fetch "$mirror/$iso" debian.iso fc9822eea307a45ad3ff0ab4649c977658710c681cadbf2ae5efef4347c67394
+commit=c49daff5baf34cabe41b70f99cc42a9dec87c8ae
+fetch "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$commit" llama.tar.gz b220b5b32c85c7472b60a42dcb44d75c4f16a03e3290f2b2df3ff611ca505b47
+model=Qwen2.5-0.5B-Instruct-Q4_K_M.gguf
+fetch "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/41ba88dbac95fed2528c92514c131d73eb5a174b/$model" starter.gguf 6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653
+
+mkdir -p "$work/src"
+tar -xzf llama.tar.gz --strip-components=1 -C "$work/src"
+cpu="$cache/cpu-$commit"
+cmake -S "$work/src" -B "$work/cpu" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+    -DGGML_NATIVE=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_F16C=OFF \
+    -DGGML_FMA=OFF -DGGML_BMI2=OFF -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF
+if [ ! -x "$cpu" ]; then
+    cmake --build "$work/cpu" --target llama-cli -j "${LLMOS_JOBS:-4}"
+    install -s "$work/cpu/bin/llama-cli" "$cpu.part"
+    mv "$cpu.part" "$cpu"
+fi
+
+media="$work/media"
+root="$work/root"
+mkdir -p "$media/live" "$media/install"
+xorriso -osirrox on -indev debian.iso \
+    -extract /live/filesystem.squashfs "$work/original.squashfs" \
+    -extract /install/initrd.gz "$media/install/initrd.gz" \
+    -extract /md5sum.txt "$work/original.md5"
+unsquashfs -no-progress -d "$root" "$work/original.squashfs"
+cp -r "$repo/rootfs/." "$root/"
+chmod 755 "$root"/usr/local/{bin/llmos,sbin/llmos-*}
+install -D "$cpu" "$root/usr/local/lib/llmos/llama-cli"
+share="$root/usr/local/share/llmos"
+install -Dm644 starter.gguf "$share/models/$model"
+install -m644 llama.tar.gz "$share/llama.cpp.tar.gz"
+install -m644 "$work/src/LICENSE" "$share/LICENSE-llama.cpp"
+install -m644 "$repo/licenses/Qwen2.5-0.5B-Instruct.txt" "$share/LICENSE-Qwen"
+install -m644 "$repo/README.md" "$share/README.md"
+# Processi e mount del chroot restano nello spazio dei nomi della build.
+unshare --mount --propagation private bash "$repo/scripts/network-chroot.sh" "$root"
+package=llmos-console_2.1.0_amd64.deb
+bash "$repo/scripts/console-package.sh" "$work/pkg" "$out/$package" "$cpu"
+install -m644 "$out/$package" "$root/tmp/$package"
+chroot "$root" dpkg -i "/tmp/$package"
+rm "$root/tmp/$package"
+chroot "$root" systemctl set-default multi-user.target
+chroot "$root" dpkg-query -W -f='${Package}\t${Version}\n' > "$media/live/filesystem.packages"
+
+cp -r "$repo/media/." "$media/"
+cp "$media/boot/grub/grub.cfg" "$media/boot/grub/loopback.cfg"
+theme=/boot/grub/themes/llmos
+install -Dm644 "$repo/branding/theme.txt" "$media$theme/theme.txt"
+python3 "$repo/scripts/artwork.py" "$repo/branding/reactor.png" "$media$theme/reactor.png" 1024 768
+python3 "$repo/scripts/artwork.py" "$repo/branding/reactor.png" "$media/isolinux/splash.png" 640 480
+mkdir -p "$root$theme"
+cp "$media$theme/"* "$root$theme/"
+
+cp -r "$repo/installer" "$work/init"
+chmod 755 "$work/init/usr/bin/llmos-welcome"
+chmod u+w "$media/install/initrd.gz"
+(cd "$work/init"; find . -type f -print0 | cpio --null -o --format=newc --owner=0:0 | gzip -n) >> "$media/install/initrd.gz"
+mksquashfs "$root" "$media/live/filesystem.squashfs" -comp zstd -Xcompression-level 10 -noappend -no-progress -processors "${LLMOS_JOBS:-4}"
+name=LLMOS-13.8-r2.2-amd64.iso
+xorriso -osirrox on -indev debian.iso -extract / "$work/tree"
+chmod -R u+w "$work/tree"
+cp -r "$media/." "$work/tree/"
+bash "$repo/scripts/usb-image.sh" "$work/tree" "$work" "$out/$name"
+(cd "$out"; sha256sum "$name" > "$name.sha256")
+mkdir -p "$repo/dist"
+mv -f "$out/$name" "$out/$name.sha256" "$out/$package" "$repo/dist/"

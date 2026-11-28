@@ -1,0 +1,13 @@
+[Unit]
+Description=Carattere grande per le console Linux di LLMOS
+After=console-setup.service live-config.service systemd-vconsole-setup.service
+Before=getty@tty1.service
+ConditionPathExists=/dev/tty1
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/setfont -C /dev/tty1 /usr/share/consolefonts/Vietnamese-Terminus32x16.psf.gz
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
