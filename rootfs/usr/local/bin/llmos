@@ -328,6 +328,11 @@ def localai():
 def gpu_chat(engine):
     gpu = hardware()[1]
     if not gpu and engine != "airllm":
+        boot = Path("/proc/cmdline").read_text().split()
+        if engine == "unsloth" and "boot=live" in boot:
+            if "module=llmos-nvidia" not in boot:
+                raise ValueError("Serve una GPU NVIDIA. Riavvia la USB e scegli LLMOS Live NVIDIA / Unsloth e CUDA.")
+            raise ValueError("Serve una GPU NVIDIA rilevata dal driver. Controlla nvidia-smi -L e lo stato di Secure Boot.")
         raise ValueError("Serve una GPU NVIDIA visibile a nvidia-smi. Verifica il driver sul sistema installato.")
     defaults = {"airllm": "Qwen/Qwen2.5-0.5B-Instruct", "exllamav3": "turboderp/Qwen3-0.6B-exl3",
                 "tensorrt": "TinyLlama/TinyLlama-1.1B-Chat-v1.0",

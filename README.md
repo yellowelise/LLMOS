@@ -33,12 +33,12 @@
 **Prima prova in VM.** Dopo aver [costruito la ISO](#ricostruire-la-iso), su un host con QEMU installato puoi avviare la console con 4 GiB di RAM e il solo CD virtuale. Seleziona **LLMOS Live / Console AI → Chat locale → llama.cpp → Qwen2.5-0.5B-Instruct**.
 
 ```sh
-qemu-system-x86_64 -m 4096 -smp 2 -boot d -cdrom dist/LLMOS-13.8-r2.4-amd64.iso
+qemu-system-x86_64 -m 4096 -smp 2 -boot d -cdrom dist/LLMOS-13.8-r2.4-live-amd64.iso
 ```
 
 Su Windows puoi scrivere la ISO con Rufus. Seleziona una chiavetta da almeno 8 GB che puoi cancellare, scegli la ISO e, se richiesto, usa la modalità immagine DD. Al riavvio seleziona la chiavetta dal menu di boot del PC. In una macchina virtuale puoi montare direttamente la ISO come lettore ottico.
 
-1. Verifica la ISO usando il file SHA-256 in `dist/`. Su Windows usa `Get-FileHash .\dist\LLMOS-13.8-r2.4-amd64.iso`. Su Linux esegui `sha256sum -c LLMOS-13.8-r2.4-amd64.iso.sha256` dalla directory `dist`.
+1. Verifica la ISO usando il file SHA-256 in `dist/`. Su Windows usa `Get-FileHash .\dist\LLMOS-13.8-r2.4-live-amd64.iso`. Su Linux esegui `sha256sum -c LLMOS-13.8-r2.4-live-amd64.iso.sha256` dalla directory `dist`.
 2. Collega la ISO a una VM oppure scrivila come immagine disco su una chiavetta da almeno 8 GB. La scrittura sostituisce il contenuto della chiavetta.
 3. Dal menu firmware avvia il supporto. **LLMOS Live / Console AI** apre l'ambiente temporaneo. Seleziona **Chat locale → llama.cpp** e poi il modello da 0,5B. Per tornare alla shell premi Invio nel menu. Digita `llmos` per riaprirlo.
 4. **Rete** apre `nmtui` per Ethernet e Wi-Fi. La disponibilità del Wi-Fi dipende dal driver e dal firmware della scheda. Per controllare la connessione usa `nmcli device status`. Per aggiornare il sistema installato usa `sudo apt update && sudo apt upgrade`.
@@ -88,7 +88,7 @@ Per esempio, per trovare un piccolo Qwen quantizzato scegli **Famiglia → Qwen*
 | ExLlamaV3 | Pesi EXL3, GPU NVIDIA, PyTorch 2.8 e wheel CUDA 12.8. La scelta predefinita usa Qwen3 0.6B a 4 bit per peso. Puoi indicare una diversa revisione del repository. |
 | Unsloth Inference | Chat su GPU NVIDIA con checkpoint Transformers o adattatori LoRA compatibili. Il modello proposto è Qwen2.5-0.5B-Instruct a 4 bit. |
 
-**Prima chat con Unsloth.** Dal sistema installato scegli **Chat locale → Unsloth Inference → Usa il modello proposto**. Al primo avvio conferma l’installazione del runtime Python dedicato e attendi il download dei pesi. Servono Internet al primo avvio e un driver NVIDIA compatibile con PyTorch CUDA 12.8. Nella prova il runtime ha occupato circa 7,6 GiB su disco e i pesi del modello proposto 457 MB. Prevedi spazio aggiuntivo per i file temporanei e gli altri modelli. Per scegliere un altro modello puoi sfogliare **Cerca su Hugging Face** o indicare una directory locale. Per un adattatore LoRA serve anche il suo modello base. La chat usa un contesto di 2048 token, con 192 token riservati alla risposta. Scrivi `/nuova` per azzerarla o `/esci` per tornare al menu. [Inferenza nativa Unsloth](https://unsloth.ai/docs/basics/inference-and-deployment/unsloth-inference)
+**Prima chat con Unsloth.** Da USB scegli **LLMOS Live NVIDIA / Unsloth e CUDA** nel menu di avvio. Questa voce carica il driver NVIDIA open 620.70.10 per GPU compatibili (Turing e successive). Alla shell verifica la scheda con `nvidia-smi -L`, poi avvia `llmos` e scegli **Chat locale → Unsloth Inference → Usa il modello proposto**. Con Secure Boot attivo il firmware può rifiutare i moduli NVIDIA della live, firmati con una chiave di build che il PC non conosce. Al primo avvio conferma l’installazione del runtime Python dedicato e attendi il download dei pesi. Servono Internet al primo avvio e un driver NVIDIA compatibile con PyTorch CUDA 12.8. Nella prova il runtime ha occupato circa 7,6 GiB su disco e i pesi del modello proposto 457 MB. In live il runtime e i pesi usano la RAM e si perdono al riavvio. Per conservarli, da un volume Linux già montato e scrivibile puoi avviare ad esempio `XDG_DATA_HOME=/mnt/ai/dati XDG_CACHE_HOME=/mnt/ai/cache HF_HOME=/mnt/ai/hf llmos`. Prevedi spazio aggiuntivo per i file temporanei e gli altri modelli. Per scegliere un altro modello puoi sfogliare **Cerca su Hugging Face** o indicare una directory locale. Per un adattatore LoRA serve anche il suo modello base. La chat usa un contesto di 2048 token, con 192 token riservati alla risposta. Scrivi `/nuova` per azzerarla o `/esci` per tornare al menu. [Inferenza nativa Unsloth](https://unsloth.ai/docs/basics/inference-and-deployment/unsloth-inference)
 
 Per i motori opzionali usa preferibilmente il sistema installato. Qui le installazioni utente rimangono in `~/.local/share/llmos` e i download Hugging Face nella cache dell’utente. Le credenziali dei client restano nella home Linux. Apri solo modelli di cui conosci l’origine, in particolare con AirLLM, che supporta codice personalizzato del repository. [AirLLM](https://github.com/lyogavin/airllm) · [LocalAI](https://localai.io/) · [TensorRT-LLM](https://github.com/NVIDIA/TensorRT-LLM) · [GPU supportate da NVIDIA](https://nvidia.github.io/TensorRT-LLM/supported-hardware.html) · [ExLlamaV3](https://github.com/turboderp-org/exllamav3)
 
@@ -112,7 +112,7 @@ Apri **Aggiornamenti** o digita `llmos-update`. La voce **Debian** aggiorna i pa
 
 ## Ricostruire la ISO
 
-Il repository pubblico contiene i sorgenti e la ricetta per generare la ISO. Serve Debian 13 amd64 o Debian 13 in WSL2, una connessione Internet e circa 30 GiB di spazio temporaneo su filesystem Linux. La build può essere avviata da un checkout su NTFS. Le estrazioni, i device e i mount del chroot usano `/var/tmp`.
+Il repository pubblico contiene i sorgenti e la ricetta per generare la ISO. Serve Debian 13 amd64 o Debian 13 in WSL2, una connessione Internet e circa 35 GiB di spazio temporaneo su filesystem Linux. La build può essere avviata da un checkout su NTFS. Le estrazioni, i device e i mount del chroot usano `/var/tmp`.
 
 ```sh
 sudo apt update
@@ -120,10 +120,10 @@ sudo apt install git build-essential cmake xorriso squashfs-tools cpio curl ca-c
 git clone https://github.com/yellowelise/LLMOS.git
 cd LLMOS
 sudo bash scripts/build.sh
-(cd dist && sha256sum -c LLMOS-13.8-r2.4-amd64.iso.sha256)
+(cd dist && sha256sum -c LLMOS-13.8-r2.4-live-amd64.iso.sha256)
 ```
 
-Per cambiare la capacità del volume progetti imposta ad esempio `sudo env LLMOS_DATA_MIB=8192 bash scripts/build.sh`. La ISO cresce della dimensione scelta. Il risultato e il checksum sono in `dist/`. La build confronta gli input con digest fissati nella ricetta e riusa la cache in `/var/cache/llmos`. Se Debian ha archiviato la point release, imposta `DEBIAN_IMAGE_MIRROR` sulla directory `amd64/iso-hybrid` del suo archivio. I pacchetti di rete sono risolti dai repository Debian al momento della build. La grafica originale per LLMOS è in `branding/reactor.png`, il tema GRUB e la variante BIOS sono composti da `scripts/artwork.py`.
+Per cambiare la capacità del volume progetti imposta ad esempio `sudo env LLMOS_DATA_MIB=8192 bash scripts/build.sh`. La ISO cresce della dimensione scelta. Il risultato e il checksum sono in `dist/`. La build standard produce la ISO e il suo checksum. Il profilo NVIDIA aggiunge un secondo filesystem compresso con driver e moduli compilati per il kernel della live. La build confronta gli input con digest fissati nella ricetta e riusa la cache in `/var/cache/llmos`. Se Debian ha archiviato la point release, imposta `DEBIAN_IMAGE_MIRROR` sulla directory `amd64/iso-hybrid` del suo archivio. I pacchetti di rete sono risolti dai repository Debian al momento della build. La grafica originale per LLMOS è in `branding/reactor.png`, il tema GRUB e la variante BIOS sono composti da `scripts/artwork.py`.
 
 ## Collaudo R2
 

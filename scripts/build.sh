@@ -50,7 +50,8 @@ xorriso -osirrox on -indev debian.iso \
     -extract /md5sum.txt "$work/original.md5"
 unsquashfs -no-progress -d "$root" "$work/original.squashfs"
 cp -r "$repo/rootfs/." "$root/"
-chmod 755 "$root"/usr/local/{bin/llmos,sbin/llmos-*}
+chmod 755 "$root"/usr/local/{bin/llmos*,sbin/llmos-*,lib/llmos/install-*}
+chmod 644 "$root/usr/lib/systemd/system/llmos-font.service"
 install -D "$cpu" "$root/usr/local/lib/llmos/llama-cli"
 share="$root/usr/local/share/llmos"
 install -Dm644 starter.gguf "$share/models/$model"
@@ -60,13 +61,12 @@ install -m644 "$repo/licenses/Qwen2.5-0.5B-Instruct.txt" "$share/LICENSE-Qwen"
 install -m644 "$repo/README.md" "$share/README.md"
 # Processi e mount del chroot restano nello spazio dei nomi della build.
 unshare --mount --propagation private bash "$repo/scripts/network-chroot.sh" "$root"
-package=llmos-console_2.2.0_amd64.deb
-bash "$repo/scripts/console-package.sh" "$work/pkg" "$out/$package" "$cpu"
-install -m644 "$out/$package" "$root/tmp/$package"
-chroot "$root" dpkg -i "/tmp/$package"
-rm "$root/tmp/$package"
+bash "$repo/scripts/client-bundle.sh" "$root"
+chroot "$root" systemctl enable llmos-font.service
+chroot "$root" systemctl enable llmos-font.service
 chroot "$root" systemctl set-default multi-user.target
 chroot "$root" dpkg-query -W -f='${Package}\t${Version}\n' > "$media/live/filesystem.packages"
+unshare --mount --propagation private bash "$repo/scripts/nvidia-live.sh" "$root" "$work" "$media/live"
 
 cp -r "$repo/media/." "$media/"
 cp "$media/boot/grub/grub.cfg" "$media/boot/grub/loopback.cfg"
@@ -82,11 +82,12 @@ chmod 755 "$work/init/usr/bin/llmos-welcome"
 chmod u+w "$media/install/initrd.gz"
 (cd "$work/init"; find . -type f -print0 | cpio --null -o --format=newc --owner=0:0 | gzip -n) >> "$media/install/initrd.gz"
 mksquashfs "$root" "$media/live/filesystem.squashfs" -comp zstd -Xcompression-level 10 -noappend -no-progress -processors "${LLMOS_JOBS:-4}"
-name=LLMOS-13.8-r2.4-amd64.iso
+unshare --mount --propagation private bash "$repo/scripts/nvidia-live.sh" "$root" "$work" "$media/live"
+name=LLMOS-13.8-r2.4-live-amd64.iso
 xorriso -osirrox on -indev debian.iso -extract / "$work/tree"
 chmod -R u+w "$work/tree"
 cp -r "$media/." "$work/tree/"
 bash "$repo/scripts/usb-image.sh" "$work/tree" "$work" "$out/$name"
 (cd "$out"; sha256sum "$name" > "$name.sha256")
 mkdir -p "$repo/dist"
-mv -f "$out/$name" "$out/$name.sha256" "$out/$package" "$repo/dist/"
+mv -f "$out/$name" "$out/$name.sha256" "$repo/dist/"
