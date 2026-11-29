@@ -59,6 +59,16 @@ Scegli **Scegli o crea progetto → Crea progetto**. OpenCode, Codex, Claude Cod
 
 Dalla R2.1 la console usa la variante Terminus 16×32 che include i mezzi blocchi `▀` e `▄` del logo e del bordo di OpenCode. Su una live R2 già avviata puoi correggere la sessione dalla shell con `sudo setfont -C /dev/tty1 /usr/share/consolefonts/Vietnamese-Terminus32x16.psf.gz`. Alla riaccensione la live usa il font della sua immagine. Sul sistema installato il pacchetto console 2.0.1 applica la correzione anche agli avvii successivi.
 
+### Apri il progetto con un modello locale
+
+Questa voce è disponibile nella console 2.3.0. Su un sistema già installato puoi applicare il [pacchetto di aggiornamento](#aggiornamenti). Per includerla in una nuova chiavetta, [ricostruisci la ISO](#ricostruire-la-iso) dai sorgenti aggiornati.
+
+1. Nel menu scegli **Apri il progetto con un modello locale**, oppure esegui `llmos opencode-locale` dalla shell. Seleziona la cartella del progetto e un GGUF Instruct adatto al codice. Puoi usare un file già presente su disco. OpenCode usa un contesto di 16 384 token, quindi richiede più memoria rispetto alle stime per la chat a 2048 token.
+2. Al primo utilizzo prepara LocalAI, il backend llama-cpp e i pesi con Internet disponibile. Per riutilizzarli offline dopo un riavvio della live, conserva il motore su un filesystem Linux persistente tramite `XDG_DATA_HOME` e il GGUF su un volume accessibile. Riapri la console con gli stessi percorsi.
+3. LLMOS avvia il server su `127.0.0.1` e apre OpenCode nel progetto con il modello scelto. Per una prima prova, allega un piccolo file del progetto con `@nomefile` e chiedi «Spiegami questa funzione». La capacità di usare strumenti e modificare file dipende dal modello.
+
+Con `/exit` chiudi OpenCode e torni alla scelta del progetto. Puoi riaprire il client o cambiare cartella usando il server già avviato. **Arresta il server** oppure Invio libera le risorse di LocalAI. La configurazione vale per questa sessione. La voce **OpenCode** apre il client con le tue impostazioni abituali.
+
 ## Installazione accanto a Windows o Linux
 
 Salva i dati importanti. Su un PC con BitLocker conserva la chiave di ripristino prima di cambiare partizioni o ordine di avvio. Dal sistema principale riduci il suo volume e lascia spazio **non allocato**. Come riferimento, predisponi almeno 24 GiB per sistema e modelli, di più per il toolkit CUDA e modelli grandi.
@@ -137,7 +147,7 @@ La ISO include OpenCode (`opencode`), Codex (`codex`), Claude Code (`claude`) e 
 
 ## Aggiornamenti
 
-Apri **Aggiornamenti** o digita `llmos-update`. La voce **Debian** aggiorna i pacchetti APT sul sistema installato. **Quattro client AI** installa le versioni correnti in una directory utente e le attiva dopo aver verificato tutti e quattro gli eseguibili. Dalla shell riapri la sessione di login dopo il primo aggiornamento. **Console LLMOS** applica un pacchetto di rilascio locale con `llmos-update console /percorso/llmos-console_2.2.0_amd64.deb`. Su un’installazione R1 usa direttamente `sudo apt install ./llmos-console_2.2.0_amd64.deb` dalla directory del pacchetto. Per aggiungere la partizione progetti a una vecchia chiavetta occorre scrivere l’immagine R2. Dopo un aggiornamento della console, la voce **Motori opzionali installati** (`llmos-update motori`) riapplica le ricette fissate nel pacchetto per i runtime utente già presenti. TensorRT-LLM usa la versione del container indicata dalla console. Per ricompilare llama.cpp con CUDA esegui `sudo llmos-setup cuda`.
+Apri **Aggiornamenti** o digita `llmos-update`. La voce **Debian** aggiorna i pacchetti APT sul sistema installato. **Quattro client AI** installa le versioni correnti in una directory utente e le attiva dopo aver verificato tutti e quattro gli eseguibili. Dalla shell riapri la sessione di login dopo il primo aggiornamento. **Console LLMOS** applica un pacchetto di rilascio locale con `llmos-update console /percorso/llmos-console_2.3.0_amd64.deb`. Su un’installazione R1 usa direttamente `sudo apt install ./llmos-console_2.3.0_amd64.deb` dalla directory del pacchetto. Per aggiungere la partizione progetti a una vecchia chiavetta occorre scrivere l’immagine R2. Dopo un aggiornamento della console, la voce **Motori opzionali installati** (`llmos-update motori`) riapplica le ricette fissate nel pacchetto per i runtime utente già presenti. TensorRT-LLM usa la versione del container indicata dalla console. Per ricompilare llama.cpp con CUDA esegui `sudo llmos-setup cuda`.
 
 ## Ricostruire la ISO
 
@@ -163,6 +173,7 @@ Le prove dei motori qui sotto sono state eseguite su Debian 13 in WSL2.
 | Unsloth Inference 2026.11.12 | GeForce RTX 4060 da 8 GB, PyTorch 2.8.0, CUDA 12.8 | Chat a più turni con il modello proposto, selezione di una revisione dal catalogo e caricamento di un adattatore LoRA locale. Verificati anche `/nuova`, `/esci` e il ritorno al menu Hardware. |
 | AirLLM ed ExLlamaV3 | GeForce RTX 4060 da 8 GB | Entrambi i motori hanno completato una chat. |
 | LocalAI | Qwen2.5-0.5B-Instruct Q4_K_M incluso nella ISO | Il server ha restituito una risposta attraverso la propria API HTTP. |
+| OpenCode 2.4.2 con LocalAI | Qwen2.5-7B-Instruct Q4_K_M, RTX 4060 da 8 GB, sola rete di loopback | Il modello ha spiegato un file Python allegato. In una seconda sessione, con un utente senza privilegi, ha applicato una modifica verificata rileggendo il file. Dal menu interattivo sono stati verificati anche l’avvio di OpenCode, l’uscita con `/exit` e l’arresto del server. |
 | TensorRT-LLM 1.3.0 | Manifest del container per amd64 | Verificata la disponibilità del manifest. La generazione resta da collaudare su una GPU supportata. [Hardware elencato da NVIDIA](https://nvidia.github.io/TensorRT-LLM/supported-hardware.html) |
 
 In una macchina virtuale UEFI, il menu ha creato un progetto sul volume USB exFAT. Il suo file è risultato leggibile dopo spegnimento e avvio dalla stessa chiavetta virtuale. Tutti e quattro i client hanno restituito versione e guida nella live. È stata eseguita anche la procedura di aggiornamento dei quattro client come utente normale. L’accesso ai servizi cloud richiede le proprie credenziali.

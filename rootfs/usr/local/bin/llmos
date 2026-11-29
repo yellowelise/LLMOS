@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Console interattiva di LLMOS."""
 import argparse
+import fcntl
 import getpass
 import hashlib
 import json
@@ -16,6 +17,7 @@ import tempfile
 import termios
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib/llmos"))
@@ -136,8 +138,8 @@ def download(model, url, target):
         partial.unlink(missing_ok=True)
 
 
-def select_gguf():
-    preferred = recommendation()
+def select_gguf(*, suggest_for_chat=True):
+    preferred = recommendation() if suggest_for_chat else None
     labels = [f"{m.name} Q4_K_M · {m.nbytes / 1e9:.2f} GB"
               + (" · disponibile" if model_path(m) else " · Hugging Face")
               + (" · consigliato" if m == preferred else "") for m in MODELS]
@@ -266,6 +268,8 @@ LIB = Path("/usr/local/lib/llmos")
 DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "llmos"
 ENGINES = DATA / "engines"
 CLIENTS = {"OpenCode": "opencode", "Codex": "codex", "Claude Code": "claude", "Gemini CLI": "gemini"}
+LOCAL_PROJECT = "Apri il progetto con un modello locale"
+PROJECT_CONTEXT = 16384
 
 
 def ensure_engine(engine):
@@ -278,21 +282,21 @@ def ensure_engine(engine):
     return True
 
 
-def localai():
-    selection = select_gguf()
-    if not selection or not ensure_engine("localai"):
-        return
-    path, _ = selection
+@contextmanager
+def localai_server(path, context_size):
     state = DATA / "localai"
     (state / "backends").mkdir(parents=True, exist_ok=True)
     backend = state / ".llama-cpp-installed"
-    if not backend.exists():
-        subprocess.run([ENGINES / "local-ai", "backends", "install", "llama-cpp"], cwd=state, check=True)
-        backend.touch()
+    with (state / ".backend.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not backend.exists():
+            subprocess.run([ENGINES / "local-ai", "backends", "install", "llama-cpp"], cwd=state, check=True)
+            backend.touch()
     with tempfile.TemporaryDirectory(dir=state) as tmp:
         models = Path(tmp)
         (models / "llmos.gguf").symlink_to(path.resolve())
-        (models / "llmos.yaml").write_text("name: llmos\nbackend: llama-cpp\nparameters:\n  model: llmos.gguf\ncontext_size: 2048\n")
+        (models / "llmos.yaml").write_text(
+            f"name: llmos\nbackend: llama-cpp\nparameters:\n  model: llmos.gguf\ncontext_size: {context_size}\n")
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
@@ -312,7 +316,7 @@ def localai():
                         time.sleep(1)
                 else:
                     raise ValueError(f"Avvio LocalAI fallito. Consulta {log.name}")
-                api_chat("LocalAI", base + "/v1", None, "llmos")
+                yield base + "/v1"
             finally:
                 import signal
                 try:
@@ -323,6 +327,13 @@ def localai():
                     server.wait()
                 except ProcessLookupError:
                     pass
+
+
+def localai():
+    selection = select_gguf()
+    if selection and ensure_engine("localai"):
+        with localai_server(selection[0], 2048) as base:
+            api_chat("LocalAI", base, None, "llmos")
 
 
 def gpu_chat(engine):
@@ -434,7 +445,7 @@ def project():
     return path
 
 
-def agent(binary, folder):
+def agent(binary, folder, *, args=(), env=None):
     updated = DATA / "cli/current/bin" / binary
     exe = str(updated) if updated.is_file() else shutil.which(binary)
     if not exe:
@@ -442,12 +453,44 @@ def agent(binary, folder):
     if binary == "codex" and subprocess.run([exe, "login", "status"], capture_output=True).returncode:
         subprocess.run([exe, "login", "--device-auth"], check=True)
     print(f"Progetto · {folder}", flush=True)
-    subprocess.run([exe], cwd=folder, check=True)
+    subprocess.run([exe, *args], cwd=folder, env=env, check=True)
+
+
+def local_project(folder):
+    print(f"Per OpenCode scegli un GGUF Instruct adatto al codice. Il contesto da {PROJECT_CONTEXT} token richiede memoria aggiuntiva.")
+    selection = select_gguf(suggest_for_chat=False)
+    if not selection or not ensure_engine("localai"):
+        return folder
+    path, _ = selection
+    with localai_server(path, PROJECT_CONTEXT) as base:
+        config = {
+            "model": "llmos/llmos", "small_model": "llmos/llmos", "enabled_providers": ["llmos"],
+            "share": "disabled", "update": "disable",
+            "providers": {"llmos": {
+                "name": "LocalAI", "package": "@opencode/ai/providers/openai-compatible",
+                "settings": {"baseURL": base},
+                "models": {"llmos": {"name": path.stem, "capabilities": {"tools": True},
+                                     "limit": {"context": PROJECT_CONTEXT, "output": 2048}}},
+            }},
+        }
+        env = {**os.environ, "OPENCODE_CONFIG_CONTENT": json.dumps(config), "OPENCODE_DISABLE_MODELS_FETCH": "1"}
+        agent("opencode", folder, args=["--standalone"], env=env)
+        while True:
+            action = choose("LocalAI · " + path.name,
+                            ["Arresta il server", "Riapri OpenCode", "Apri un altro progetto"])
+            if action is None or action == 0:
+                return folder
+            if action == 2:
+                selected = project()
+                if selected is None:
+                    continue
+                folder = selected
+            agent("opencode", folder, args=["--standalone"], env=env)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("azione", nargs="?", default="menu", choices=["menu", "hardware", "locale", "progetto", "aggiorna", *CLIENTS.values(), *PROVIDERS])
+    parser.add_argument("azione", nargs="?", default="menu", choices=["menu", "hardware", "locale", "progetto", "opencode-locale", "aggiorna", *CLIENTS.values(), *PROVIDERS])
     action = parser.parse_args().azione
     tasks = {"hardware": recommendation, "locale": local, "aggiorna": lambda: subprocess.run(["llmos-update"], check=True),
              **{p: (lambda name=p: cloud(name)) for p in PROVIDERS}}
@@ -457,22 +500,27 @@ def main():
         elif folder := project():
             if action == "progetto":
                 subprocess.run(["/bin/bash"], cwd=folder)
+            elif action == "opencode-locale":
+                local_project(folder)
             else:
                 agent(action, folder)
         return
     folder = None
     while True:
         print("\n\033[96;1m██  L L M O S\033[0m   /   CONSOLE DI INFERENZA")
-        labels = ["Chat locale · scegli motore", *PROVIDERS, *CLIENTS, "Scegli o crea progetto", "Hardware", "Rete", "Aggiornamenti", "Shell Debian"]
+        labels = ["Chat locale · scegli motore", *PROVIDERS, *CLIENTS, "Scegli o crea progetto", "Hardware", "Rete", "Aggiornamenti", "Shell Debian", LOCAL_PROJECT]
         index = choose("Ambiente di lavoro", labels)
         if index is None:
             return
         selected = labels[index]
         try:
-            if selected in CLIENTS:
+            if selected in CLIENTS or selected == LOCAL_PROJECT:
                 folder = folder if folder and folder.is_dir() else project()
                 if folder:
-                    agent(CLIENTS[selected], folder)
+                    if selected == LOCAL_PROJECT:
+                        folder = local_project(folder)
+                    else:
+                        agent(CLIENTS[selected], folder)
             elif selected == "Scegli o crea progetto":
                 folder = project() or folder
             elif selected == "Shell Debian":
