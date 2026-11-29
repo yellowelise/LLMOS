@@ -17,10 +17,18 @@
 
 ## Cosa puoi fare con LLMOS
 
+### Novità della R2.4
+
+- **Unsloth da USB.** La stessa ISO offre due profili nei menu BIOS e UEFI. Scegli **LLMOS Live / Console AI** per la chat offline con llama.cpp e il Qwen incluso, oppure **LLMOS Live NVIDIA / Unsloth e CUDA** per usare una GPU NVIDIA compatibile. Il profilo NVIDIA include il driver. Il primo avvio di Unsloth richiede Internet per scaricare il runtime e i pesi. [Prima chat con Unsloth](#prima-chat-con-unsloth)
+- **Scelta dei pesi.** In **Chat locale → Unsloth Inference** puoi provare il Qwen proposto a 4 bit, scegliere una revisione dal catalogo Hugging Face o aprire un adattatore LoRA locale con il suo modello base.
+- **Ritorno al menu da llama.cpp.** Quando esci dalla chat, la console ripristina le impostazioni del terminale. Puoi tornare a digitare e vedere i caratteri inseriti anche dopo un’interruzione con Ctrl+C.
+
+### Funzioni della console
+
 | Se vuoi… | Cosa trovi |
 | --- | --- |
 | **Chattare offline** | llama.cpp e Qwen2.5-0.5B-Instruct Q4_K_M sono già nella live. Puoi fare la prima domanda anche su un PC con sola CPU e rete scollegata. |
-| **Sfruttare il tuo hardware** | La console legge RAM e VRAM libere e suggerisce una taglia del catalogo integrato. Su NVIDIA compatibili puoi attivare CUDA nel sistema installato. |
+| **Sfruttare il tuo hardware** | La console legge RAM e VRAM libere e suggerisce una taglia del catalogo integrato. Su NVIDIA compatibili puoi usare Unsloth dalla live USB o compilare llama.cpp con CUDA sul sistema installato. |
 | **Esplorare Hugging Face dal terminale** | Imposti famiglia, taglia, lingua e ordinamento, poi scegli modello e variante da elenchi numerati. Per i GGUF puoi filtrare anche per quantizzazione e dimensione del file. |
 | **Cambiare motore** | Lo stesso menu offre llama.cpp, AirLLM, LocalAI, TensorRT-LLM, ExLlamaV3 e Unsloth Inference. I cinque motori opzionali si preparano al primo utilizzo e hanno requisiti diversi. |
 | **Usare un servizio remoto** | Apri una chat su OpenRouter, Regolo.ai o OpenAI con la tua chiave. Per Codex CLI puoi accedere con un account ChatGPT abilitato tramite codice dispositivo. |
@@ -88,9 +96,15 @@ Per esempio, per trovare un piccolo Qwen quantizzato scegli **Famiglia → Qwen*
 | ExLlamaV3 | Pesi EXL3, GPU NVIDIA, PyTorch 2.8 e wheel CUDA 12.8. La scelta predefinita usa Qwen3 0.6B a 4 bit per peso. Puoi indicare una diversa revisione del repository. |
 | Unsloth Inference | Chat su GPU NVIDIA con checkpoint Transformers o adattatori LoRA compatibili. Il modello proposto è Qwen2.5-0.5B-Instruct a 4 bit. |
 
-**Prima chat con Unsloth.** Da USB scegli **LLMOS Live NVIDIA / Unsloth e CUDA** nel menu di avvio. Questa voce carica il driver NVIDIA open 620.70.10 per GPU compatibili (Turing e successive). Alla shell verifica la scheda con `nvidia-smi -L`, poi avvia `llmos` e scegli **Chat locale → Unsloth Inference → Usa il modello proposto**. Con Secure Boot attivo il firmware può rifiutare i moduli NVIDIA della live, firmati con una chiave di build che il PC non conosce. Al primo avvio conferma l’installazione del runtime Python dedicato e attendi il download dei pesi. Servono Internet al primo avvio e un driver NVIDIA compatibile con PyTorch CUDA 12.8. Nella prova il runtime ha occupato circa 7,6 GiB su disco e i pesi del modello proposto 457 MB. In live il runtime e i pesi usano la RAM e si perdono al riavvio. Per conservarli, da un volume Linux già montato e scrivibile puoi avviare ad esempio `XDG_DATA_HOME=/mnt/ai/dati XDG_CACHE_HOME=/mnt/ai/cache HF_HOME=/mnt/ai/hf llmos`. Prevedi spazio aggiuntivo per i file temporanei e gli altri modelli. Per scegliere un altro modello puoi sfogliare **Cerca su Hugging Face** o indicare una directory locale. Per un adattatore LoRA serve anche il suo modello base. La chat usa un contesto di 2048 token, con 192 token riservati alla risposta. Scrivi `/nuova` per azzerarla o `/esci` per tornare al menu. [Inferenza nativa Unsloth](https://unsloth.ai/docs/basics/inference-and-deployment/unsloth-inference)
-
 Per i motori opzionali usa preferibilmente il sistema installato. Qui le installazioni utente rimangono in `~/.local/share/llmos` e i download Hugging Face nella cache dell’utente. Le credenziali dei client restano nella home Linux. Apri solo modelli di cui conosci l’origine, in particolare con AirLLM, che supporta codice personalizzato del repository. [AirLLM](https://github.com/lyogavin/airllm) · [LocalAI](https://localai.io/) · [TensorRT-LLM](https://github.com/NVIDIA/TensorRT-LLM) · [GPU supportate da NVIDIA](https://nvidia.github.io/TensorRT-LLM/supported-hardware.html) · [ExLlamaV3](https://github.com/turboderp-org/exllamav3)
+
+#### Prima chat con Unsloth
+
+1. Avvia la USB e scegli **LLMOS Live NVIDIA / Unsloth e CUDA**. Il profilo carica il driver NVIDIA open 620.70.10 per GPU compatibili (Turing e successive). Apri la shell ed esegui `nvidia-smi -L`. Dovresti vedere il nome della GPU. Se la scheda non compare, controlla anche lo stato di Secure Boot. I moduli della live sono firmati con una chiave di build che il PC potrebbe non riconoscere.
+2. Scegli dove conservare runtime e pesi. In live, il comando `llmos` usa per impostazione predefinita la RAM e i download si perdono al riavvio. Se hai già montato un volume Linux scrivibile in `/mnt/ai`, avvia invece `XDG_DATA_HOME=/mnt/ai/dati XDG_CACHE_HOME=/mnt/ai/cache HF_HOME=/mnt/ai/hf llmos`. Usa gli stessi percorsi nelle sessioni successive. Nella prova il runtime ha occupato circa 7,6 GiB e i pesi del modello proposto 457 MB. Prevedi spazio anche per i file temporanei.
+3. Scegli **Chat locale → Unsloth Inference → Usa il modello proposto** e conferma l’installazione. Al primo avvio servono una connessione Internet e un driver compatibile con PyTorch CUDA 12.8. Quando compare `tu ›`, scrivi la prima domanda.
+
+La chat conserva la conversazione in un contesto di 2048 token, con 192 token riservati alla risposta. Digita `/nuova` per ricominciare quando il contesto è pieno o `/esci` per tornare al menu. [Inferenza nativa Unsloth](https://unsloth.ai/docs/basics/inference-and-deployment/unsloth-inference)
 
 ### Accelerazione NVIDIA
 
