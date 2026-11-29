@@ -1,0 +1,20 @@
+--- a/tools/main/main.cpp
++++ b/tools/main/main.cpp
+@@ -8,2 +8,3 @@
+ #include <cstdio>
++#include <cstdlib>
+ #include <cstring>
+@@ -889,2 +890,13 @@
+                 } else { // Add tokens to embd only if the input buffer is non-empty
++                    // Redraw the submitted turn before streaming the answer.
++                    if (const char * header = std::getenv("LLMOS_TURN_HEADER")) {
++                        std::fputs(header, stdout);
++                        for (unsigned char ch : buffer) {
++                            if (ch == '\n' || ch == '\t' || (ch >= 32 && ch != 127)) {
++                                std::fputc(ch, stdout);
++                            }
++                        }
++                        std::fputs("\n\nAssistente\n", stdout);
++                        std::fflush(stdout);
++                    }
+                     // append input suffix if any

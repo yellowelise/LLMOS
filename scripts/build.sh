@@ -31,7 +31,9 @@ fetch "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/41ba8
 
 mkdir -p "$work/src"
 tar -xzf llama.tar.gz --strip-components=1 -C "$work/src"
-cpu="$cache/cpu-$commit"
+turn_patch="$repo/rootfs/usr/local/share/llmos/llama-turn.patch"
+patch -d "$work/src" -p1 < "$turn_patch"
+cpu="$cache/cpu-$commit-$(sha256sum "$turn_patch" | cut -c1-16)"
 cmake -S "$work/src" -B "$work/cpu" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
     -DGGML_NATIVE=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_F16C=OFF \
     -DGGML_FMA=OFF -DGGML_BMI2=OFF -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF
@@ -83,7 +85,7 @@ chmod u+w "$media/install/initrd.gz"
 (cd "$work/init"; find . -type f -print0 | cpio --null -o --format=newc --owner=0:0 | gzip -n) >> "$media/install/initrd.gz"
 mksquashfs "$root" "$media/live/filesystem.squashfs" -comp zstd -Xcompression-level 10 -noappend -no-progress -processors "${LLMOS_JOBS:-4}"
 unshare --mount --propagation private bash "$repo/scripts/nvidia-live.sh" "$root" "$work" "$media/live"
-name=LLMOS-13.8-r2.4-live-amd64.iso
+name=LLMOS-13.8-r2.5-live-amd64.iso
 xorriso -osirrox on -indev debian.iso -extract / "$work/tree"
 chmod -R u+w "$work/tree"
 cp -r "$media/." "$work/tree/"

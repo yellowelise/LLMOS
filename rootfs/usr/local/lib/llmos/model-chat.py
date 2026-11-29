@@ -2,6 +2,7 @@
 import argparse
 import os
 from pathlib import Path
+from console_ui import chat_turn, clean, screen
 
 
 def main():
@@ -69,7 +70,9 @@ def main():
             return generate(prompt)
 
     history = []
-    print("Chat locale · /nuova ricomincia · /esci termina", flush=True)
+    title = f"{args.engine} · {args.model}"
+    detail = "/nuova ricomincia · /esci termina"
+    screen(title, detail)
     while True:
         try:
             prompt = input("tu › ").strip()
@@ -79,14 +82,16 @@ def main():
             break
         if prompt == "/nuova":
             history.clear()
+            screen(title, detail)
             continue
+        chat_turn(title, prompt, detail)
         turn = history + [{"role": "user", "content": prompt}]
         try:
             response = reply(turn)
         except ValueError as err:
             print(err)
             continue
-        print(response, flush=True)
+        print(clean(response), flush=True)
         history = turn + [{"role": "assistant", "content": response}]
 
 

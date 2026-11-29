@@ -4,6 +4,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from console_ui import notice
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
@@ -122,12 +123,12 @@ def select_variant(engine, repo, filters, choose):
                 config, _ = request(f"{BASE}/{repo}/raw/{revision}/config.json")
                 if (config.get("quantization_config") or {}).get("quant_method") == "exl3":
                     return repo, revision, None
-            print("Questa variante non contiene un checkpoint EXL3 nella radice. Scegli un altro ramo.")
+            notice("Questa variante non contiene un checkpoint EXL3 nella radice. Scegli un altro ramo.")
     if engine == "gguf":
         info, _ = request(f"{MODELS}/{repo}?blobs=true")
         weights = gguf_weights(repo, info, filters["quant"], filters["max_gb"])
         if not weights:
-            print("Nessun GGUF a file singolo con questi filtri. Cambia modello o quantizzazione.")
+            notice("Nessun GGUF a file singolo con questi filtri. Cambia modello o quantizzazione.")
             return None
         weight = pick_item("File GGUF · dal più piccolo", weights,
                            lambda w: f"{w.filename} · {w.nbytes / 1e9:.2f} GB", choose)
@@ -139,7 +140,7 @@ def select_variant(engine, repo, filters, choose):
         print(f"{repo} · adattatore LoRA, richiede anche i pesi del modello base.")
         return repo, info["sha"], None
     if "config.json" not in files or not weights:
-        print("Nessun checkpoint Transformers standard in safetensors. Scegli un altro modello.")
+        notice("Nessun checkpoint Transformers standard in safetensors. Scegli un altro modello.")
         return None
     print(f"{repo} · pesi {sum(weights) / 1e9:.2f} GB")
     return repo, info["sha"] if engine == "unsloth" else "main", None
@@ -165,9 +166,10 @@ def results(engine, filters, choose):
         if page:
             actions.append("Pagina precedente")
         actions.append("Modifica filtri")
+        title = f"Modelli Hugging Face · pagina {page + 1}"
         if not rows:
-            print("Nessun modello in questa pagina.")
-        index = choose(f"Modelli Hugging Face · pagina {page + 1}", [model_label(r) for r in rows] + actions)
+            title += " · Nessun modello in questa pagina"
+        index = choose(title, [model_label(r) for r in rows] + actions)
         if index is None:
             return None
         if index < len(rows):
@@ -206,7 +208,7 @@ def browse(engine, choose):
             try:
                 selection = results(engine, filters, choose)
             except ValueError as err:
-                print(err)
+                notice(err)
                 continue
             if selection:
                 return selection

@@ -42,6 +42,7 @@ case ${1:-} in
             exit 1
         fi
         tar -xzf /usr/local/share/llmos/llama.cpp.tar.gz --strip-components=1
+        patch -p1 < /usr/local/share/llmos/llama-turn.patch
         cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
             -DGGML_CUDA=ON -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/cuda-g++ \
             -DCMAKE_CUDA_ARCHITECTURES=native -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF

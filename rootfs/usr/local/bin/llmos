@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib/llmos"))
 import hub_catalog
+from console_ui import chat_turn, clean, heading, interactive, notice, pause, screen
 
 @dataclass(frozen=True)
 class Model:
@@ -60,17 +61,23 @@ SHARED = Path("/usr/local/share/llmos/models")
 CACHE = Path(os.environ.get("LLMOS_MODEL_DIR", Path.home() / ".local/share/llmos/models"))
 
 
-def choose(title, entries):
-    print(f"\n{title}")
-    for i, label in enumerate(entries, 1):
-        print(f"  {i}  {label}")
+def choose(title, entries, detail=""):
+    error = ""
     while True:
+        screen(title, detail)
+        for i, label in enumerate(entries, 1):
+            print(f"  {i:2}  {clean(label)}")
+        if error:
+            print(error)
         answer = input("Scelta [Invio per uscire] › ").strip()
         if not answer:
             return None
         if answer.isascii() and answer.isdigit() and 1 <= int(answer) <= len(entries):
-            return int(answer) - 1
-        print("Scegli un numero dell’elenco.")
+            index = int(answer) - 1
+            if interactive():
+                screen(entries[index])
+            return index
+        error = "Scegli un numero dell’elenco."
 
 
 def hardware():
@@ -90,20 +97,20 @@ def hardware():
     return ram, max(devices, key=lambda gpu: gpu[2], default=None)
 
 
-def recommendation():
+def recommendation(report=print):
     ram, gpu = hardware()
-    print(f"RAM disponibile {ram:.1f} GiB")
+    report(f"RAM disponibile {ram:.1f} GiB")
     if gpu:
-        print(f"{gpu[1]} · {gpu[2]:.1f} GiB di VRAM libera")
+        report(f"{gpu[1]} · {gpu[2]:.1f} GiB di VRAM libera")
     for model in reversed(MODELS):
         if gpu and CUDA.is_file() and ram >= 0.9 and gpu[2] >= model.vram:
-            print(f"Consigliato {model.name} su CUDA · contesto 2048")
+            report(f"Consigliato {model.name} su CUDA · contesto 2048")
             return model
     for model in reversed(MODELS):
         if ram >= model.ram:
-            print(f"Consigliato {model.name} su CPU · contesto 2048")
+            report(f"Consigliato {model.name} su CPU · contesto 2048")
             return model
-    print("Memoria disponibile ridotta. Valuta un provider remoto.")
+    report("Memoria disponibile ridotta. Valuta un provider remoto.")
     return None
 
 
@@ -138,13 +145,14 @@ def download(model, url, target):
         partial.unlink(missing_ok=True)
 
 
-def select_gguf(*, suggest_for_chat=True):
-    preferred = recommendation() if suggest_for_chat else None
+def select_gguf(*, suggest_for_chat=True, detail=""):
+    info = [detail] if detail else []
+    preferred = recommendation(info.append) if suggest_for_chat else None
     labels = [f"{m.name} Q4_K_M · {m.nbytes / 1e9:.2f} GB"
               + (" · disponibile" if model_path(m) else " · Hugging Face")
               + (" · consigliato" if m == preferred else "") for m in MODELS]
     index = choose("Modello locale", ["Cerca su Hugging Face"] + labels +
-                   ["GGUF scaricati dal catalogo", "Apri un altro file GGUF"])
+                   ["GGUF scaricati dal catalogo", "Apri un altro file GGUF"], "\n".join(info))
     if index is None:
         return
     hub_cache = CACHE / "hub"
@@ -166,7 +174,7 @@ def select_gguf(*, suggest_for_chat=True):
     if index == len(MODELS) + 1:
         files = sorted(p for p in hub_cache.rglob("*") if p.suffix.lower() == ".gguf" and p.is_file())
         if not files:
-            print("Nessun GGUF scaricato dal catalogo.")
+            notice("Nessun GGUF scaricato dal catalogo.")
             return
         path = hub_catalog.pick_item("GGUF disponibili offline", files,
                                      lambda p: f"{p.relative_to(hub_cache).parts[0]}/{p.name} · {p.stat().st_size / 1e9:.2f} GB",
@@ -204,7 +212,11 @@ def llama():
         if options[index] == "CUDA":
             engine, layers = CUDA, "99"
             env["CUDA_VISIBLE_DEVICES"] = str(gpu[0])
-    print("Chat locale · Ctrl+C per interrompere.", flush=True)
+    title = "llama.cpp · " + path.name
+    screen(title, "Ctrl+C per interrompere.")
+    env.pop("LLMOS_TURN_HEADER", None)
+    if interactive():
+        env["LLMOS_TURN_HEADER"] = "\033[2J\033[H" + heading(title) + "\nCtrl+C per interrompere.\n\nTu\n"
     args = [engine, "-m", path, "-cnv", "-c", "2048", "--offline", "--no-display-prompt",
             "-sys", "Rispondi in italiano, salvo diversa richiesta."]
     if engine == CUDA:
@@ -223,10 +235,6 @@ def llama():
             raise ValueError("Il motore si è fermato. " + clean(log.read()[-1500:]))
 
 
-def clean(value):
-    return "".join(char for char in value if char.isprintable() or char in "\n\t")
-
-
 def cloud(provider):
     base, variable = PROVIDERS[provider]
     print(f"Conversazione inviata a {provider}. /esci torna alla console.")
@@ -241,10 +249,20 @@ def cloud(provider):
 
 def api_chat(provider, base, key, model):
     history = []
+    title = f"{provider} · {model}"
+    detail = "/nuova ricomincia · /esci termina"
+    if provider == "LocalAI":
+        detail = base + " · " + detail
+    screen(title, detail)
     while True:
         prompt = input("tu › ").strip()
         if prompt == "/esci" or not prompt:
             return
+        if prompt == "/nuova":
+            history.clear()
+            screen(title, detail)
+            continue
+        chat_turn(title, prompt, detail)
         messages = history + [{"role": "user", "content": prompt}]
         body = json.dumps({"model": model, "messages": messages}).encode()
         headers = {"Content-Type": "application/json"}
@@ -258,7 +276,7 @@ def api_chat(provider, base, key, model):
                 raise ValueError("Il modello non ha restituito testo.")
         except urllib.error.HTTPError as err:
             detail = clean(err.read(1000).decode(errors="replace")) if provider == "LocalAI" else err.reason
-            print(f"{provider} · HTTP {err.code} · {detail}")
+            notice(f"{provider} · HTTP {err.code} · {detail}")
             return
         print(f"\n{clean(reply)}\n")
         history = messages + [{"role": "assistant", "content": reply}]
@@ -384,7 +402,8 @@ def gpu_chat(engine):
         cache.mkdir(parents=True, exist_ok=True)
         cmd = ["sudo", "docker", "run", "--rm", "-it", "--gpus", "all", "--shm-size=2g", "-w", "/cache",
                "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/cache", "-e", "HF_HOME=/cache/hf",
-               "-v", f"{cache}:/cache", "-v", f"{LIB}/model-chat.py:/chat.py:ro"]
+               "-v", f"{cache}:/cache", "-v", f"{LIB}/model-chat.py:/chat.py:ro",
+               "-v", f"{LIB}/console_ui.py:/console_ui.py:ro"]
         if directory.is_dir():
             cmd.extend(["-v", f"{model}:/weights:ro"])
             model = "/weights"
@@ -457,8 +476,7 @@ def agent(binary, folder, *, args=(), env=None):
 
 
 def local_project(folder):
-    print(f"Per OpenCode scegli un GGUF Instruct adatto al codice. Il contesto da {PROJECT_CONTEXT} token richiede memoria aggiuntiva.")
-    selection = select_gguf(suggest_for_chat=False)
+    selection = select_gguf(suggest_for_chat=False, detail=f"OpenCode · {folder.name}\nScegli un GGUF Instruct adatto al codice. Contesto: {PROJECT_CONTEXT} token.")
     if not selection or not ensure_engine("localai"):
         return folder
     path, _ = selection
@@ -507,9 +525,8 @@ def main():
         return
     folder = None
     while True:
-        print("\n\033[96;1m██  L L M O S\033[0m   /   CONSOLE DI INFERENZA")
         labels = ["Chat locale · scegli motore", *PROVIDERS, *CLIENTS, "Scegli o crea progetto", "Hardware", "Rete", "Aggiornamenti", "Shell Debian", LOCAL_PROJECT]
-        index = choose("Ambiente di lavoro", labels)
+        index = choose("Ambiente di lavoro", labels, f"Progetto · {folder.name}" if folder else "")
         if index is None:
             return
         selected = labels[index]
@@ -532,10 +549,12 @@ def main():
                 subprocess.run(["sudo", "nmtui"], check=True)
             else:
                 tasks[{"Hardware": "hardware", "Aggiornamenti": "aggiorna", labels[0]: "locale"}.get(selected, selected)]()
+                if selected in ("Hardware", "Aggiornamenti"):
+                    pause()
         except KeyboardInterrupt:
             print()
         except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as err:
-            print(f"Operazione interrotta · {err}")
+            notice(f"Operazione interrotta · {err}")
 
 
 if __name__ == "__main__":
