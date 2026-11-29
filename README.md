@@ -106,6 +106,21 @@ Per i motori opzionali usa preferibilmente il sistema installato. Qui le install
 
 La chat conserva la conversazione in un contesto di 2048 token, con 192 token riservati alla risposta. Digita `/nuova` per ricominciare quando il contesto è pieno o `/esci` per tornare al menu. [Inferenza nativa Unsloth](https://unsloth.ai/docs/basics/inference-and-deployment/unsloth-inference)
 
+### Usare un GGUF tramite API locale
+
+Da **Chat locale → LocalAI**, seleziona il GGUF incluso e conferma il download del motore al primo avvio. Quando compare il prompt della chat, lascia la sessione aperta. La riga `LocalAI` mostra l’URL di base, completo di porta e di `/v1`. Puoi usarlo da un secondo terminale sullo stesso PC con un client compatibile con le Chat Completions. Il nome del modello da indicare al client è `llmos`, qualunque GGUF tu abbia selezionato.
+
+Per inviare la prima richiesta, esegui questi comandi in Bash e incolla l’URL mostrato dalla console quando richiesto.
+
+```bash
+read -r -p 'URL LocalAI (incluso /v1): ' base
+curl --fail-with-body "${base%/}/chat/completions" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"llmos","messages":[{"role":"user","content":"Quanto fa 2 + 2?"}]}'
+```
+
+Trovi la risposta nel campo `choices[0].message.content`. Quando esci dalla chat LLMOS, la console arresta il server. Alla sessione successiva controlla di nuovo l’URL perché la porta può cambiare.
+
 ### Accelerazione NVIDIA
 
 Sul sistema installato, con Internet disponibile, esegui `sudo llmos-setup cuda`. Il comando installa intestazioni del kernel, driver DKMS e toolkit Debian, quindi compila il backend per la GPU presente. Se richiede il riavvio, riavvia e ripeti il comando. Con Secure Boot e modulo DKMS bloccato, importa la chiave pubblica generata da DKMS con `sudo mokutil --import /var/lib/dkms/mok.pub`, completa la registrazione nel menu MOK al riavvio e verifica `nvidia-smi`. La compatibilità dipende dalla generazione della GPU e dal driver/toolkit disponibili in Debian 13. Con driver e toolkit compatibili già configurati si può adattare la compilazione in `llmos-setup`. [Driver Debian](https://wiki.debian.org/NvidiaGraphicsDrivers) · [Build CUDA di llama.cpp](https://github.com/ggml-org/llama.cpp/blob/b7100/docs/build.md)
@@ -141,9 +156,14 @@ Per cambiare la capacità del volume progetti imposta ad esempio `sudo env LLMOS
 
 ## Collaudo R2
 
-Nella R2.4 Unsloth Inference 2026.11.12 ha generato risposte sulla GeForce RTX 4060 da 8 GB in Debian 13 sotto WSL2, con PyTorch 2.8.0 e CUDA 12.8. Le prove dalla console hanno coperto il modello proposto, la selezione della revisione dal catalogo Hugging Face e il caricamento di un adattatore LoRA locale di prova. Sono stati verificati anche una conversazione a più turni, `/nuova`, `/esci` e la riapertura del menu Hardware.
+Le prove dei motori qui sotto sono state eseguite su Debian 13 in WSL2.
 
-Su Debian 13 in WSL2, AirLLM e ExLlamaV3 hanno completato una chat sulla RTX 4060 da 8 GB. LocalAI ha restituito una risposta con il GGUF incluso attraverso la propria API HTTP. Sul sistema di prova è stato verificato il manifest del container TensorRT-LLM 1.3.0 per amd64. La RTX 4060 non figura tra le schede elencate da NVIDIA per questa release e la generazione con TensorRT-LLM resta da collaudare su una GPU supportata. [Hardware TensorRT-LLM](https://nvidia.github.io/TensorRT-LLM/supported-hardware.html)
+| Motore | Configurazione della prova | Risultato osservato |
+| --- | --- | --- |
+| Unsloth Inference 2026.11.12 | GeForce RTX 4060 da 8 GB, PyTorch 2.8.0, CUDA 12.8 | Chat a più turni con il modello proposto, selezione di una revisione dal catalogo e caricamento di un adattatore LoRA locale. Verificati anche `/nuova`, `/esci` e il ritorno al menu Hardware. |
+| AirLLM ed ExLlamaV3 | GeForce RTX 4060 da 8 GB | Entrambi i motori hanno completato una chat. |
+| LocalAI | Qwen2.5-0.5B-Instruct Q4_K_M incluso nella ISO | Il server ha restituito una risposta attraverso la propria API HTTP. |
+| TensorRT-LLM 1.3.0 | Manifest del container per amd64 | Verificata la disponibilità del manifest. La generazione resta da collaudare su una GPU supportata. [Hardware elencato da NVIDIA](https://nvidia.github.io/TensorRT-LLM/supported-hardware.html) |
 
 In una macchina virtuale UEFI, il menu ha creato un progetto sul volume USB exFAT. Il suo file è risultato leggibile dopo spegnimento e avvio dalla stessa chiavetta virtuale. Tutti e quattro i client hanno restituito versione e guida nella live. È stata eseguita anche la procedura di aggiornamento dei quattro client come utente normale. L’accesso ai servizi cloud richiede le proprie credenziali.
 
