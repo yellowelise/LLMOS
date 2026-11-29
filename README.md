@@ -11,15 +11,15 @@
 
 [Costruisci la ISO](#ricostruire-la-iso) · [Prova la live](#primo-avvio) · [Scegli il motore](#scelta-del-motore) · [Prepara il dual boot](#installazione-accanto-a-windows-o-linux) · [Consulta i collaudi](#collaudo-r2)
 
-| Il menu di avvio | La scelta dei modelli |
-| :---: | :---: |
-| [![Menu UEFI con il tema grafico di LLMOS](branding/avvio.png)](branding/avvio.png) | [![Catalogo Hugging Face nella console di LLMOS](branding/catalogo-hugging-face.png)](branding/catalogo-hugging-face.png) |
+[![Avvio UEFI di LLMOS R2.5 con le opzioni Console AI, Live NVIDIA e installazione](branding/avvio.png)](branding/avvio.png)
 
 ## Cosa puoi fare con LLMOS
 
 ### Novità della R2.5
 
 La console mostra un menu alla volta. La schermata principale indica il progetto attivo e la voce **Hardware** lascia visibili i risultati finché premi Invio.
+
+[![Menu principale della R2.5 con il progetto «quaderno» selezionato](branding/r2.5-console.png)](branding/r2.5-console.png)
 
 In chat, quando invii un messaggio, lo schermo si ridisegna. Sotto **Tu** resta la domanda e sotto **Assistente** compare la risposta. Il modello conserva il contesto dei turni precedenti. Nelle chat con LocalAI, con i provider remoti e con i motori Python, usa `/nuova` per azzerare la conversazione o `/esci` per uscire. Con llama.cpp usa Ctrl+C per interrompere.
 
@@ -51,6 +51,10 @@ Su un sistema installato puoi aggiornare alla **console 2.4.0**. Se usi un binar
 ```sh
 qemu-system-x86_64 -m 4096 -smp 2 -boot d -cdrom dist/LLMOS-13.8-r2.5-live-amd64.iso
 ```
+
+Questa conversazione è stata catturata nella live R2.5 avviata in QEMU con la rete scollegata. La risposta arriva dal Qwen incluso nella ISO.
+
+[![Chat offline con llama.cpp e Qwen 0.5B: alla domanda su come tradurre «buonanotte» in inglese, il modello risponde «Goodnight.»](branding/r2.5-chat-offline.png)](branding/r2.5-chat-offline.png)
 
 Su Windows puoi scrivere la ISO con Rufus. Seleziona una chiavetta da almeno 8 GB che puoi cancellare, scegli la ISO e, se richiesto, usa la modalità immagine DD. Al riavvio seleziona la chiavetta dal menu di boot del PC. In una macchina virtuale puoi montare direttamente la ISO come lettore ottico.
 
@@ -99,11 +103,22 @@ Al primo utilizzo dei modelli aggiuntivi la console chiede di scaricare i pesi d
 
 ### Scelta del motore
 
+| Scegli il motore di inferenza | Scegli il modello per la memoria disponibile |
+| :---: | :---: |
+| [![I sei motori locali, da llama.cpp a Unsloth Inference](branding/r2.5-motori.png)](branding/r2.5-motori.png) | [![Con 3,4 GiB di RAM libera, LLMOS consiglia il Qwen 0.5B già presente nella live](branding/r2.5-modelli.png)](branding/r2.5-modelli.png) |
+
 Da **Chat locale** (oppure `llmos locale`) scegli il motore, poi **Cerca su Hugging Face**. Seleziona **Mostra risultati** per vedere subito i modelli pubblici. Per affinare la ricerca, scegli per numero famiglia, numero massimo di parametri, lingua dichiarata e ordinamento. La parola chiave libera è facoltativa. I filtri usano i metadati pubblicati dagli autori. [API del catalogo Hugging Face](https://huggingface.co/docs/hub/en/api)
 
 Con **llama.cpp** e **LocalAI** puoi anche impostare la quantizzazione e la dimensione massima del singolo GGUF. Questi due filtri si applicano alla lista dei file del repository selezionato. LLMOS mostra la dimensione prima del download e verifica SHA-256. I GGUF a file singolo scaricati sono riapribili dalla voce **GGUF scaricati dal catalogo**, anche offline. Con **ExLlamaV3** scegli il ramo dei pesi da una lista numerata. Con **AirLLM**, **TensorRT-LLM** e **Unsloth Inference** scegli il checkpoint e confermi l’avvio. Il motore deve supportare l’architettura scelta.
 
 Per esempio, per trovare un piccolo Qwen quantizzato scegli **Famiglia → Qwen**, **Numero di parametri → Fino a 1B**, **Quantizzazione dei file → Q4_K_M**, poi **Mostra risultati**. Seleziona un repository e il file con il suo numero. Puoi cambiare pagina o tornare ai filtri prima di scaricare. I modelli predefiniti, le stime hardware del catalogo GGUF incluso e l’inserimento manuale rimangono disponibili.
+
+<details>
+<summary>Vedi il catalogo Hugging Face nella console</summary>
+
+[![Catalogo Hugging Face nella console di LLMOS](branding/catalogo-hugging-face.png)](branding/catalogo-hugging-face.png)
+
+</details>
 
 | Motore | Modelli e avvio |
 | --- | --- |
