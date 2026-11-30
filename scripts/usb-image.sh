@@ -16,7 +16,7 @@ grub-mkimage -O i386-pc-eltorito -p /boot/grub -c "$work/boot.cfg" \
     -o "$tree/boot/grub/i386-pc/eltorito.img" biosdisk iso9660 part_gpt normal configfile search search_fs_file linux
 python3 "$(dirname "$0")/checksums.py" "$tree"
 # ESP Debian firmata. La terza partizione GPT è Microsoft Basic Data.
-xorriso -as mkisofs -r -J -joliet-long -V LLMOS_R2 -o "$target" \
+xorriso -as mkisofs -iso-level 3 -r -J -joliet-long -V LLMOS_R2 -o "$target" \
     --grub2-mbr /usr/lib/grub/i386-pc/boot_hybrid.img \
     -no-pad -partition_offset 16 -iso_mbr_part_type 0FC63DAF-8483-4772-8E79-3D69D8477DE4 \
     -append_partition 2 0xef "$tree/boot/grub/efi.img" \

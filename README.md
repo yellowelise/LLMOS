@@ -1,8 +1,8 @@
 # LLMOS
 
-**Una chiavetta USB, una console in italiano e un modello che risponde già al primo avvio.** LLMOS porta sul tuo PC un ambiente Debian per lavorare con i modelli linguistici. Puoi chattare offline, scegliere un modello da Hugging Face in base al tuo hardware o aprire un agente di coding direttamente nella cartella del progetto.
+**Qwen2.5 0.5B e Gemma 4 E4B sono pronti per la chat offline al primo avvio.** LLMOS porta sul tuo PC un ambiente Debian con una console in italiano. Puoi avviarlo da USB, scaricare altri modelli da Hugging Face in base al tuo hardware o aprire un agente di coding direttamente nella cartella del progetto.
 
-`R2.5` · `Debian Live 13.8` · `x86-64` · `BIOS e UEFI` · `CPU e NVIDIA CUDA`
+`R2.5.6` · `Debian Live 13.8` · `x86-64` · `BIOS e UEFI` · `CPU e NVIDIA CUDA`
 
 > [!WARNING]
 > **LLMOS è un progetto sperimentale. Puoi cancellare definitivamente un intero disco, inclusi il sistema operativo e tutti i tuoi dati.** Scrivere l’immagine sul dispositivo sbagliato, scegliere il partizionamento guidato dell’intero disco o formattare la partizione sbagliata può cancellare un HDD, un SSD o una chiavetta. Prima di procedere, verifica di avere una copia recuperabile dei dati su un altro supporto. Se hai dubbi su quale disco o partizione scegliere, annulla. Per la prima prova puoi avviare la ISO in una macchina virtuale con il solo lettore ottico virtuale.
@@ -15,7 +15,11 @@
 
 ## Cosa puoi fare con LLMOS
 
-### Novità della R2.5
+### Novità della R2.5.6
+
+Nelle chat sulla console Linux, anche in QEMU, premi **PagSu** per rileggere una risposta lunga. Usa **PagSu** e **PagGiù** per scorrere e **Esc** per tornare al messaggio corrente. Puoi rileggere le righe precedenti anche durante la generazione.
+
+La chat offline usa llama.cpp b12864. In **Chat locale → llama.cpp** puoi scegliere fra tre Qwen e cinque Gemma 4. Qwen2.5 0.5B e Gemma 4 E4B funzionano offline già al primo avvio. Il menu mostra prima i modelli **Pronto offline**, poi quelli **Da scaricare** con la dimensione dei pesi. Lo stato si aggiorna quando riapri il menu dopo un download o il collegamento di una cartella condivisa.
 
 La console mostra un menu alla volta. La schermata principale indica il progetto attivo e la voce **Hardware** lascia visibili i risultati finché premi Invio.
 
@@ -23,11 +27,11 @@ La console mostra un menu alla volta. La schermata principale indica il progetto
 
 In chat, quando invii un messaggio, lo schermo si ridisegna. Sotto **Tu** resta la domanda e sotto **Assistente** compare la risposta. Il modello conserva il contesto dei turni precedenti. Nelle chat con LocalAI, con i provider remoti e con i motori Python, usa `/nuova` per azzerare la conversazione o `/esci` per uscire. Con llama.cpp usa Ctrl+C per interrompere.
 
-Su un sistema installato puoi aggiornare alla **console 2.4.0**. Se usi un binario llama.cpp compilato per CUDA, esegui di nuovo `sudo llmos-setup cuda` dopo l’aggiornamento per attivare la nuova visualizzazione anche su GPU. [Aggiornare la console](#aggiornamenti)
+Su un sistema installato puoi aggiornare alla **console 2.5.6**. Se usi un binario llama.cpp compilato per CUDA, esegui di nuovo `sudo llmos-setup cuda` dopo l’aggiornamento per usare il motore aggiornato anche su GPU. [Aggiornare la console](#aggiornamenti)
 
 ### Novità della R2.4
 
-- **Unsloth da USB.** La stessa ISO offre due profili nei menu BIOS e UEFI. Scegli **LLMOS Live / Console AI** per la chat offline con llama.cpp e il Qwen incluso, oppure **LLMOS Live NVIDIA / Unsloth e CUDA** per usare una GPU NVIDIA compatibile. Il profilo NVIDIA include il driver. Il primo avvio di Unsloth richiede Internet per scaricare il runtime e i pesi. [Prima chat con Unsloth](#prima-chat-con-unsloth)
+- **Unsloth da USB.** La stessa ISO offre due profili nei menu BIOS e UEFI. Scegli **LLMOS Live / Console AI** per la chat offline con llama.cpp e Gemma 4 E4B, oppure **LLMOS Live NVIDIA / Unsloth e CUDA** per usare una GPU NVIDIA compatibile. Il profilo NVIDIA include il driver. Il primo avvio di Unsloth richiede Internet per scaricare il runtime e i pesi. [Prima chat con Unsloth](#prima-chat-con-unsloth)
 - **Scelta dei pesi.** In **Chat locale → Unsloth Inference** puoi provare il Qwen proposto a 4 bit, scegliere una revisione dal catalogo Hugging Face o aprire un adattatore LoRA locale con il suo modello base.
 - **Ritorno al menu da llama.cpp.** Quando esci dalla chat, la console ripristina le impostazioni del terminale. Puoi tornare a digitare e vedere i caratteri inseriti anche dopo un’interruzione con Ctrl+C.
 
@@ -35,7 +39,7 @@ Su un sistema installato puoi aggiornare alla **console 2.4.0**. Se usi un binar
 
 | Se vuoi… | Cosa trovi |
 | --- | --- |
-| **Chattare offline** | llama.cpp e Qwen2.5-0.5B-Instruct Q4_K_M sono già nella live. Puoi fare la prima domanda anche su un PC con sola CPU e rete scollegata. |
+| **Chattare offline** | llama.cpp, Qwen2.5 0.5B Q4_K_M e Gemma 4 E4B QAT Q4_0 sono già nella live. Puoi fare la prima domanda anche su un PC con sola CPU e rete scollegata. |
 | **Sfruttare il tuo hardware** | La console legge RAM e VRAM libere e suggerisce una taglia del catalogo integrato. Su NVIDIA compatibili puoi usare Unsloth dalla live USB o compilare llama.cpp con CUDA sul sistema installato. |
 | **Esplorare Hugging Face dal terminale** | Imposti famiglia, taglia, lingua e ordinamento, poi scegli modello e variante da elenchi numerati. Per i GGUF puoi filtrare anche per quantizzazione e dimensione del file. |
 | **Cambiare motore** | Lo stesso menu offre llama.cpp, AirLLM, LocalAI, TensorRT-LLM, ExLlamaV3 e Unsloth Inference. I cinque motori opzionali si preparano al primo utilizzo e hanno requisiti diversi. |
@@ -46,21 +50,21 @@ Su un sistema installato puoi aggiornare alla **console 2.4.0**. Se usi un binar
 
 ## Primo avvio
 
-**Prima prova in VM.** Dopo aver [costruito la ISO](#ricostruire-la-iso), su un host con QEMU installato puoi avviare la console con 4 GiB di RAM e il solo CD virtuale. Seleziona **LLMOS Live / Console AI → Chat locale → llama.cpp → Qwen2.5-0.5B-Instruct**.
+**Prima prova in VM.** La ISO R2.5.6 con entrambi i modelli pesa circa 10,76 GB. Dopo aver [costruito la ISO](#ricostruire-la-iso), su un host con QEMU installato puoi avviare la console con 10 GiB di RAM e la rete scollegata. Seleziona **LLMOS Live / Console AI → Chat locale → llama.cpp**, poi una delle prime due voci contrassegnate **Pronto offline**.
 
 ```sh
-qemu-system-x86_64 -m 4096 -smp 2 -boot d -cdrom dist/LLMOS-13.8-r2.5-live-amd64.iso
+qemu-system-x86_64 -m 10240 -smp 2 -nic none -boot d -cdrom dist/LLMOS-13.8-r2.5.6-live-amd64.iso
 ```
 
-Questa conversazione è stata catturata nella live R2.5 avviata in QEMU con la rete scollegata. La risposta arriva dal Qwen incluso nella ISO.
+Questa conversazione è stata catturata nella live R2.5 avviata in QEMU con la rete scollegata. La risposta arriva dal Qwen incluso in quella versione.
 
 [![Chat offline con llama.cpp e Qwen 0.5B: alla domanda su come tradurre «buonanotte» in inglese, il modello risponde «Goodnight.»](branding/r2.5-chat-offline.png)](branding/r2.5-chat-offline.png)
 
-Su Windows puoi scrivere la ISO con Rufus. Seleziona una chiavetta da almeno 8 GB che puoi cancellare, scegli la ISO e, se richiesto, usa la modalità immagine DD. Al riavvio seleziona la chiavetta dal menu di boot del PC. In una macchina virtuale puoi montare direttamente la ISO come lettore ottico.
+Su Windows puoi scrivere la ISO con Rufus. Seleziona una chiavetta da almeno 16 GB che puoi cancellare, scegli la ISO e, se richiesto, usa la modalità immagine DD. Al riavvio seleziona la chiavetta dal menu di boot del PC. In una macchina virtuale puoi montare direttamente la ISO come lettore ottico.
 
-1. Verifica la ISO usando il file SHA-256 in `dist/`. Su Windows usa `Get-FileHash .\dist\LLMOS-13.8-r2.5-live-amd64.iso`. Su Linux esegui `sha256sum -c LLMOS-13.8-r2.5-live-amd64.iso.sha256` dalla directory `dist`.
-2. Collega la ISO a una VM oppure scrivila come immagine disco su una chiavetta da almeno 8 GB. La scrittura sostituisce il contenuto della chiavetta.
-3. Dal menu firmware avvia il supporto. **LLMOS Live / Console AI** apre l'ambiente temporaneo. Seleziona **Chat locale → llama.cpp** e poi il modello da 0,5B. Per tornare alla shell premi Invio nel menu. Digita `llmos` per riaprirlo.
+1. Verifica la ISO usando il file SHA-256 in `dist/`. Su Windows usa `Get-FileHash .\dist\LLMOS-13.8-r2.5.6-live-amd64.iso`. Su Linux esegui `sha256sum -c LLMOS-13.8-r2.5.6-live-amd64.iso.sha256` dalla directory `dist`.
+2. Collega la ISO a una VM oppure scrivila come immagine disco su una chiavetta da almeno 16 GB. La scrittura sostituisce il contenuto della chiavetta.
+3. Dal menu firmware avvia il supporto. **LLMOS Live / Console AI** apre l'ambiente temporaneo. Seleziona **Chat locale → llama.cpp** e poi **Gemma 4 E4B**. Per tornare alla shell premi Invio nel menu. Digita `llmos` per riaprirlo.
 4. **Rete** apre `nmtui` per Ethernet e Wi-Fi. La disponibilità del Wi-Fi dipende dal driver e dal firmware della scheda. Per controllare la connessione usa `nmcli device status`. Per aggiornare il sistema installato usa `sudo apt update && sudo apt upgrade`.
 
 ## Chiavetta e progetti
@@ -91,15 +95,20 @@ Controlla nel riepilogo disco, partizioni da formattare e punti di mount prima d
 
 ## Modelli locali
 
-`llmos hardware` legge RAM disponibile e, se il driver è attivo, VRAM libera con `nvidia-smi`. La console consiglia il modello più grande del catalogo compatibile con la stima, privilegiando la GPU quando il motore CUDA è installato. Le soglie includono margine per un contesto di 2048 token e sono indicative. Si può scegliere un altro modello o aprire un GGUF compatibile con llama.cpp b7100.
+`llmos hardware` legge RAM disponibile e, se il driver è attivo, VRAM libera con `nvidia-smi`. La console consiglia il modello più grande del catalogo compatibile con la stima, privilegiando la GPU quando il motore CUDA è installato. Le soglie includono margine per un contesto di 2048 token e sono indicative. Si può scegliere un altro modello o aprire un GGUF compatibile con llama.cpp b12864.
 
-| Qwen2.5 Instruct Q4_K_M | Pesi | RAM libera stimata su CPU | VRAM libera stimata su CUDA |
+| Modello GGUF | Pesi | RAM libera stimata su CPU | VRAM libera stimata su CUDA |
 | --- | ---: | ---: | ---: |
-| 0.5B, incluso | 398 MB | 0,9 GiB | 0,9 GiB |
-| 3B | 1,93 GB | 3,5 GiB | 3,1 GiB |
-| 7B | 4,68 GB | 7 GiB | 6,1 GiB |
+| Qwen2.5 0.5B Q4_K_M, incluso | 398 MB | 0,9 GiB | 0,9 GiB |
+| Qwen2.5 3B Q4_K_M | 1,93 GB | 3,5 GiB | 3,1 GiB |
+| Qwen2.5 7B Q4_K_M | 4,68 GB | 7 GiB | 6,1 GiB |
+| Gemma 4 E2B QAT Q4_0 | 3,35 GB | 5 GiB | 4,5 GiB |
+| Gemma 4 E4B QAT Q4_0, incluso | 5,15 GB | 7,5 GiB | 6,5 GiB |
+| Gemma 4 12B QAT Q4_0 | 6,98 GB | 10 GiB | 8,5 GiB |
+| Gemma 4 26B-A4B QAT Q4_0 | 14,44 GB | 18 GiB | 16,5 GiB |
+| Gemma 4 31B QAT Q4_0 | 17,65 GB | 22 GiB | 20,5 GiB |
 
-Al primo utilizzo dei modelli aggiuntivi la console chiede di scaricare i pesi da Hugging Face, controlla lo spazio e verifica SHA-256 prima di renderli disponibili. Il percorso predefinito è `~/.local/share/llmos/models`. In live i dati di sessione si perdono al riavvio. Per conservare i pesi su un volume già montato e scrivibile usa per esempio `LLMOS_MODEL_DIR=/mnt/modelli llmos`. Il modello incluso proviene da Qwen, con quantizzazione di bartowski. [Modello incluso](https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF) · [llama.cpp](https://github.com/ggml-org/llama.cpp)
+I preset Gemma 4 usano i GGUF instruction-tuned ufficiali di Google per la chat testuale. La console riconosce i file del catalogo presenti nella cache o nelle condivisioni montate dal nome e dalla dimensione. Per i modelli mancanti propone il download dalla revisione fissata su Hugging Face, controlla lo spazio e verifica SHA-256 prima di renderli disponibili. Il percorso predefinito è `~/.local/share/llmos/models`. In live i dati di sessione si perdono al riavvio. Per conservare i pesi su un volume già montato e scrivibile usa per esempio `LLMOS_MODEL_DIR=/mnt/modelli llmos`. Il Qwen 0.5B incluso usa la quantizzazione di bartowski. Gemma 4 E4B è distribuito da Google DeepMind con licenza Apache 2.0. [GGUF ufficiale di E4B](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) [GGUF di Qwen 0.5B](https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF) · [llama.cpp](https://github.com/ggml-org/llama.cpp)
 
 ### Scelta del motore
 
@@ -109,7 +118,7 @@ Al primo utilizzo dei modelli aggiuntivi la console chiede di scaricare i pesi d
 
 Da **Chat locale** (oppure `llmos locale`) scegli il motore, poi **Cerca su Hugging Face**. Seleziona **Mostra risultati** per vedere subito i modelli pubblici. Per affinare la ricerca, scegli per numero famiglia, numero massimo di parametri, lingua dichiarata e ordinamento. La parola chiave libera è facoltativa. I filtri usano i metadati pubblicati dagli autori. [API del catalogo Hugging Face](https://huggingface.co/docs/hub/en/api)
 
-Con **llama.cpp** e **LocalAI** puoi anche impostare la quantizzazione e la dimensione massima del singolo GGUF. Questi due filtri si applicano alla lista dei file del repository selezionato. LLMOS mostra la dimensione prima del download e verifica SHA-256. I GGUF a file singolo scaricati sono riapribili dalla voce **GGUF scaricati dal catalogo**, anche offline. Con **ExLlamaV3** scegli il ramo dei pesi da una lista numerata. Con **AirLLM**, **TensorRT-LLM** e **Unsloth Inference** scegli il checkpoint e confermi l’avvio. Il motore deve supportare l’architettura scelta.
+Con **llama.cpp** e **LocalAI** puoi anche impostare la quantizzazione e la dimensione massima del singolo GGUF. Questi due filtri si applicano alla lista dei file del repository selezionato. LLMOS mostra la dimensione prima del download e verifica SHA-256. La voce **GGUF disponibili offline** elenca i modelli a file singolo nella cache locale e nelle condivisioni QEMU montate con 9p o virtiofs, anche in sola lettura. Cerca i file nella radice di ogni condivisione e nelle sottocartelle di `hub`. Se la condivisione è montata direttamente su una cartella chiamata `hub`, ne esplora anche le sottocartelle. I download continuano a usare la cache indicata sopra. Con **ExLlamaV3** scegli il ramo dei pesi da una lista numerata. Con **AirLLM**, **TensorRT-LLM** e **Unsloth Inference** scegli il checkpoint e confermi l’avvio. Il motore deve supportare l’architettura scelta.
 
 Per esempio, per trovare un piccolo Qwen quantizzato scegli **Famiglia → Qwen**, **Numero di parametri → Fino a 1B**, **Quantizzazione dei file → Q4_K_M**, poi **Mostra risultati**. Seleziona un repository e il file con il suo numero. Puoi cambiare pagina o tornare ai filtri prima di scaricare. I modelli predefiniti, le stime hardware del catalogo GGUF incluso e l’inserimento manuale rimangono disponibili.
 
@@ -122,7 +131,7 @@ Per esempio, per trovare un piccolo Qwen quantizzato scegli **Famiglia → Qwen*
 
 | Motore | Modelli e avvio |
 | --- | --- |
-| llama.cpp | GGUF. La versione CPU e Qwen 0.5B sono nella ISO. Per NVIDIA usa la procedura CUDA qui sotto. |
+| llama.cpp | GGUF. La versione CPU, Qwen2.5 0.5B e Gemma 4 E4B sono nella ISO. Per NVIDIA usa la procedura CUDA qui sotto. |
 | AirLLM | Checkpoint Hugging Face. Carica un livello per volta e conserva gli shard su disco. LLMOS prepara PyTorch per CUDA se rileva NVIDIA, oppure la versione CPU. Il primo avvio prepara PyTorch e richiede spazio anche per gli shard. |
 | LocalAI | Server locale su `127.0.0.1` con endpoint compatibile OpenAI. Usa lo stesso GGUF della console. La prima esecuzione scarica LocalAI e il backend llama-cpp scelto dal suo catalogo per l’hardware rilevato. |
 | TensorRT-LLM | Modelli compatibili con NVIDIA LLM API. La console prepara Docker e NVIDIA Container Toolkit sul sistema installato, quindi avvia il container ufficiale 1.3.0. Il solo download amd64 è circa 17,6 GB, oltre allo spazio per l’estrazione e i pesi. Occorrono GPU e driver supportati dalla release. |
@@ -141,7 +150,7 @@ La chat conserva la conversazione in un contesto di 2048 token, con 192 token ri
 
 ### Usare un GGUF tramite API locale
 
-Da **Chat locale → LocalAI**, seleziona il GGUF incluso e conferma il download del motore al primo avvio. Quando compare il prompt della chat, lascia la sessione aperta. La riga `LocalAI` mostra l’URL di base, completo di porta e di `/v1`. Puoi usarlo da un secondo terminale sullo stesso PC con un client compatibile con le Chat Completions. Il nome del modello da indicare al client è `llmos`, qualunque GGUF tu abbia selezionato.
+Da **Chat locale → LocalAI**, seleziona uno dei GGUF inclusi e conferma il download del motore al primo avvio. Quando compare il prompt della chat, lascia la sessione aperta. La riga `LocalAI` mostra l’URL di base, completo di porta e di `/v1`. Puoi usarlo da un secondo terminale sullo stesso PC con un client compatibile con le Chat Completions. Il nome del modello da indicare al client è `llmos`, qualunque GGUF tu abbia selezionato.
 
 Per inviare la prima richiesta, esegui questi comandi in Bash e incolla l’URL mostrato dalla console quando richiesto.
 
@@ -156,7 +165,7 @@ Trovi la risposta nel campo `choices[0].message.content`. Quando esci dalla chat
 
 ### Accelerazione NVIDIA
 
-Sul sistema installato, con Internet disponibile, esegui `sudo llmos-setup cuda`. Il comando installa intestazioni del kernel, driver DKMS e toolkit Debian, quindi compila il backend per la GPU presente. Se richiede il riavvio, riavvia e ripeti il comando. Con Secure Boot e modulo DKMS bloccato, importa la chiave pubblica generata da DKMS con `sudo mokutil --import /var/lib/dkms/mok.pub`, completa la registrazione nel menu MOK al riavvio e verifica `nvidia-smi`. La compatibilità dipende dalla generazione della GPU e dal driver/toolkit disponibili in Debian 13. Con driver e toolkit compatibili già configurati si può adattare la compilazione in `llmos-setup`. [Driver Debian](https://wiki.debian.org/NvidiaGraphicsDrivers) · [Build CUDA di llama.cpp](https://github.com/ggml-org/llama.cpp/blob/b7100/docs/build.md)
+Sul sistema installato, con Internet disponibile, esegui `sudo llmos-setup cuda`. Il comando installa intestazioni del kernel, driver DKMS e toolkit Debian, quindi compila il backend per la GPU presente. Se richiede il riavvio, riavvia e ripeti il comando. Con Secure Boot e modulo DKMS bloccato, importa la chiave pubblica generata da DKMS con `sudo mokutil --import /var/lib/dkms/mok.pub`, completa la registrazione nel menu MOK al riavvio e verifica `nvidia-smi`. La compatibilità dipende dalla generazione della GPU e dal driver/toolkit disponibili in Debian 13. Con driver e toolkit compatibili già configurati si può adattare la compilazione in `llmos-setup`. [Driver Debian](https://wiki.debian.org/NvidiaGraphicsDrivers) · [Build CUDA di llama.cpp](https://github.com/ggml-org/llama.cpp/blob/b12864/docs/build.md)
 
 ### Provider remoti e Codex
 
@@ -170,11 +179,11 @@ La ISO include OpenCode (`opencode`), Codex (`codex`), Claude Code (`claude`) e 
 
 ## Aggiornamenti
 
-Apri **Aggiornamenti** o digita `llmos-update`. La voce **Debian** aggiorna i pacchetti APT sul sistema installato. **Quattro client AI** installa le versioni correnti in una directory utente e le attiva dopo aver verificato tutti e quattro gli eseguibili. Dalla shell riapri la sessione di login dopo il primo aggiornamento. **Console LLMOS** applica un pacchetto di rilascio locale con `llmos-update console /percorso/llmos-console_2.4.0_amd64.deb`. Su un’installazione R1 usa direttamente `sudo apt install ./llmos-console_2.4.0_amd64.deb` dalla directory del pacchetto. Per aggiungere la partizione progetti a una vecchia chiavetta occorre scrivere l’immagine R2. Dopo un aggiornamento della console, la voce **Motori opzionali installati** (`llmos-update motori`) riapplica le ricette fissate nel pacchetto per i runtime utente già presenti. TensorRT-LLM usa la versione del container indicata dalla console. Per ricompilare llama.cpp con CUDA esegui `sudo llmos-setup cuda`.
+Apri **Aggiornamenti** o digita `llmos-update`. La voce **Debian** aggiorna i pacchetti APT sul sistema installato. **Quattro client AI** installa le versioni correnti in una directory utente e le attiva dopo aver verificato tutti e quattro gli eseguibili. Dalla shell riapri la sessione di login dopo il primo aggiornamento. **Console LLMOS** applica un pacchetto di rilascio locale con `llmos-update console /percorso/llmos-console_2.5.6_amd64.deb`. Su un’installazione R1 usa direttamente `sudo apt install ./llmos-console_2.5.6_amd64.deb` dalla directory del pacchetto. Per aggiungere la partizione progetti a una vecchia chiavetta occorre scrivere l’immagine R2. Dopo un aggiornamento della console, la voce **Motori opzionali installati** (`llmos-update motori`) riapplica le ricette fissate nel pacchetto per i runtime utente già presenti. TensorRT-LLM usa la versione del container indicata dalla console. Per ricompilare llama.cpp con CUDA esegui `sudo llmos-setup cuda`.
 
 ## Ricostruire la ISO
 
-Il repository pubblico contiene i sorgenti e la ricetta per generare la ISO. Serve Debian 13 amd64 o Debian 13 in WSL2, una connessione Internet e circa 35 GiB di spazio temporaneo su filesystem Linux. La build può essere avviata da un checkout su NTFS. Le estrazioni, i device e i mount del chroot usano `/var/tmp`.
+Il repository pubblico contiene i sorgenti e la ricetta per generare la ISO. Serve Debian 13 amd64 o Debian 13 in WSL2, una connessione Internet e circa 60 GiB di spazio temporaneo su filesystem Linux. La build può essere avviata da un checkout su NTFS. Le estrazioni, i device e i mount del chroot usano `/var/tmp`.
 
 ```sh
 sudo apt update
@@ -182,12 +191,14 @@ sudo apt install git build-essential cmake xorriso squashfs-tools cpio curl ca-c
 git clone https://github.com/yellowelise/LLMOS.git
 cd LLMOS
 sudo bash scripts/build.sh
-(cd dist && sha256sum -c LLMOS-13.8-r2.5-live-amd64.iso.sha256)
+(cd dist && sha256sum -c LLMOS-13.8-r2.5.6-live-amd64.iso.sha256)
 ```
 
 Per cambiare la capacità del volume progetti imposta ad esempio `sudo env LLMOS_DATA_MIB=8192 bash scripts/build.sh`. La ISO cresce della dimensione scelta. Il risultato e il checksum sono in `dist/`. La build standard produce la ISO e il suo checksum. Il profilo NVIDIA aggiunge un secondo filesystem compresso con driver e moduli compilati per il kernel della live. La build confronta gli input con digest fissati nella ricetta e riusa la cache in `/var/cache/llmos`. Se Debian ha archiviato la point release, imposta `DEBIAN_IMAGE_MIRROR` sulla directory `amd64/iso-hybrid` del suo archivio. I pacchetti di rete sono risolti dai repository Debian al momento della build. La grafica originale per LLMOS è in `branding/reactor.png`, il tema GRUB e la variante BIOS sono composti da `scripts/artwork.py`.
 
 ## Collaudo R2
+
+La R2.5.6 è stata provata in QEMU con 10 GiB di RAM e rete scollegata. Il menu di llama.cpp mostrava Qwen2.5 0.5B e Gemma 4 E4B come **Pronto offline** e gli altri sei modelli come **Da scaricare**. Entrambi i modelli inclusi hanno generato una risposta su CPU. Alla domanda «quanto fa due più due», Gemma ha risposto «quattro» e Qwen ha risposto erroneamente «2».
 
 La ISO R2.5 è stata avviata in QEMU con la rete scollegata. Dal menu principale è stata aperta la schermata Hardware, poi la chat con llama.cpp e il Qwen 0.5B incluso. Dopo l’invio della domanda, la schermata mostrava il modello, la domanda e la risposta. In una prova da terminale con l’output reindirizzato, la console ha prodotto testo privo di sequenze di controllo dello schermo.
 

@@ -24,19 +24,19 @@ fetch() {
 iso=debian-live-13.8.0-amd64-standard.iso
 mirror=${DEBIAN_IMAGE_MIRROR:-https://cdimage.debian.org/debian-cd/13.8.0-live/amd64/iso-hybrid}
 fetch "$mirror/$iso" debian.iso fc9822eea307a45ad3ff0ab4649c977658710c681cadbf2ae5efef4347c67394
-commit=c49daff5baf34cabe41b70f99cc42a9dec87c8ae
-fetch "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$commit" llama.tar.gz b220b5b32c85c7472b60a42dcb44d75c4f16a03e3290f2b2df3ff611ca505b47
-model=Qwen2.5-0.5B-Instruct-Q4_K_M.gguf
-fetch "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/41ba88dbac95fed2528c92514c131d73eb5a174b/$model" starter.gguf 6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653
+source "$repo/rootfs/usr/local/share/llmos/llama-version.sh"
+archive="llama-$llama_commit.tar.gz"
+fetch "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$llama_commit" "$archive" "$llama_sha256"
 
 mkdir -p "$work/src"
-tar -xzf llama.tar.gz --strip-components=1 -C "$work/src"
+tar -xzf "$archive" --strip-components=1 -C "$work/src"
 turn_patch="$repo/rootfs/usr/local/share/llmos/llama-turn.patch"
 patch -d "$work/src" -p1 < "$turn_patch"
-cpu="$cache/cpu-$commit-$(sha256sum "$turn_patch" | cut -c1-16)"
+cpu="$cache/cpu-$llama_commit-$(sha256sum "$turn_patch" | cut -c1-16)"
 cmake -S "$work/src" -B "$work/cpu" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-    -DGGML_NATIVE=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_F16C=OFF \
-    -DGGML_FMA=OFF -DGGML_BMI2=OFF -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF
+    -DGGML_NATIVE=OFF -DGGML_SSE42=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_F16C=OFF \
+    -DGGML_FMA=OFF -DGGML_BMI2=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF \
+    -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_NUMBER="$llama_build" -DLLAMA_BUILD_COMMIT="${llama_commit:0:9}"
 if [ ! -x "$cpu" ]; then
     cmake --build "$work/cpu" --target llama-cli -j "${LLMOS_JOBS:-4}"
     install -s "$work/cpu/bin/llama-cli" "$cpu.part"
@@ -56,10 +56,23 @@ chmod 755 "$root"/usr/local/{bin/llmos*,sbin/llmos-*,lib/llmos/install-*}
 chmod 644 "$root/usr/lib/systemd/system/llmos-font.service"
 install -D "$cpu" "$root/usr/local/lib/llmos/llama-cli"
 share="$root/usr/local/share/llmos"
-install -Dm644 starter.gguf "$share/models/$model"
-install -m644 llama.tar.gz "$share/llama.cpp.tar.gz"
+python3 - "$share/gguf-models.json" > "$work/bundled-models" <<'PY'
+import json
+import sys
+with open(sys.argv[1]) as catalog:
+    for model in json.load(catalog):
+        if model.get("bundled"):
+            url = "https://huggingface.co/{repo}/resolve/{revision}/{filename}".format(**model)
+            print(model["filename"], url, model["sha256"], sep="\t")
+PY
+while IFS=$'\t' read -r filename url digest; do
+    fetch "$url" "$filename" "$digest"
+    install -Dm644 "$filename" "$share/models/$filename"
+done < "$work/bundled-models"
+install -m644 "$archive" "$share/llama.cpp.tar.gz"
 install -m644 "$work/src/LICENSE" "$share/LICENSE-llama.cpp"
 install -m644 "$repo/licenses/Qwen2.5-0.5B-Instruct.txt" "$share/LICENSE-Qwen"
+install -m644 "$root/usr/share/common-licenses/Apache-2.0" "$share/LICENSE-Gemma"
 install -m644 "$repo/README.md" "$share/README.md"
 # Processi e mount del chroot restano nello spazio dei nomi della build.
 unshare --mount --propagation private bash "$repo/scripts/network-chroot.sh" "$root"
@@ -84,8 +97,7 @@ chmod 755 "$work/init/usr/bin/llmos-welcome"
 chmod u+w "$media/install/initrd.gz"
 (cd "$work/init"; find . -type f -print0 | cpio --null -o --format=newc --owner=0:0 | gzip -n) >> "$media/install/initrd.gz"
 mksquashfs "$root" "$media/live/filesystem.squashfs" -comp zstd -Xcompression-level 10 -noappend -no-progress -processors "${LLMOS_JOBS:-4}"
-unshare --mount --propagation private bash "$repo/scripts/nvidia-live.sh" "$root" "$work" "$media/live"
-name=LLMOS-13.8-r2.5-live-amd64.iso
+name=LLMOS-13.8-r2.5.6-live-amd64.iso
 xorriso -osirrox on -indev debian.iso -extract / "$work/tree"
 chmod -R u+w "$work/tree"
 cp -r "$media/." "$work/tree/"

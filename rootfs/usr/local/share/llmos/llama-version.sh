@@ -1,0 +1,4 @@
+# Revisione upstream comune al motore CPU della live e alla build CUDA.
+llama_build=12864
+llama_commit=2924a0e26b10f75e3f970443d5fca204cea4cae1
+llama_sha256=e62f4f16e6fc5f87598cf2a6970680bd63e71da24458b9f5db78d4960464af19

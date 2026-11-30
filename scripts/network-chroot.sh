@@ -17,7 +17,7 @@ chmod 755 usr/sbin/policy-rc.d
 rm -f etc/apt/sources.list etc/apt/sources.list.d/*.list etc/apt/sources.list.d/*.sources
 install -m644 usr/local/share/llmos/debian.sources etc/apt/sources.list.d/debian.sources
 chroot "$root" apt-get -o Acquire::Retries=3 update --error-on=any
-DEBIAN_FRONTEND=noninteractive chroot "$root" apt-get -o Acquire::Retries=3 install -y --no-install-recommends network-manager wpasupplicant os-prober python3-venv python3-dev gcc git console-setup-linux exfatprogs
+DEBIAN_FRONTEND=noninteractive chroot "$root" apt-get -o Acquire::Retries=3 install -y --no-install-recommends network-manager wpasupplicant os-prober python3-venv python3-dev gcc git console-setup-linux exfatprogs tmux
 chroot "$root" apt-get clean
 chroot "$root" systemctl enable NetworkManager
 rm -f usr/sbin/policy-rc.d etc/resolv.conf

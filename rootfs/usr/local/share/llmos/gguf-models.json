@@ -1,0 +1,92 @@
+[
+  {
+    "name": "Qwen2.5-0.5B-Instruct",
+    "quant": "Q4_K_M",
+    "repo": "bartowski/Qwen2.5-0.5B-Instruct-GGUF",
+    "revision": "41ba88dbac95fed2528c92514c131d73eb5a174b",
+    "filename": "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+    "nbytes": 397808192,
+    "sha256": "6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653",
+    "ram": 0.9,
+    "vram": 0.9,
+    "bundled": true
+  },
+  {
+    "name": "Qwen2.5-3B-Instruct",
+    "quant": "Q4_K_M",
+    "repo": "bartowski/Qwen2.5-3B-Instruct-GGUF",
+    "revision": "f302c64a2269a69fb27b2f9473b362f5bb8e78d8",
+    "filename": "Qwen2.5-3B-Instruct-Q4_K_M.gguf",
+    "nbytes": 1929903264,
+    "sha256": "9c9f56a391a3abbd5b89d0245bf6106081bcc3173119d4229235dd9d23253f94",
+    "ram": 3.5,
+    "vram": 3.1
+  },
+  {
+    "name": "Qwen2.5-7B-Instruct",
+    "quant": "Q4_K_M",
+    "repo": "bartowski/Qwen2.5-7B-Instruct-GGUF",
+    "revision": "8911e8a47f92bac19d6f5c64a2e2095bd2f7d031",
+    "filename": "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+    "nbytes": 4683074240,
+    "sha256": "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423",
+    "ram": 7.0,
+    "vram": 6.1
+  },
+  {
+    "name": "Gemma 4 E2B",
+    "quant": "QAT Q4_0",
+    "repo": "google/gemma-4-E2B-it-qat-q4_0-gguf",
+    "revision": "675cff42a74c774d6cb76f76d8eacb49b48c9b93",
+    "filename": "gemma-4-E2B_q4_0-it.gguf",
+    "nbytes": 3349516256,
+    "sha256": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634",
+    "ram": 5.0,
+    "vram": 4.5
+  },
+  {
+    "name": "Gemma 4 E4B",
+    "quant": "QAT Q4_0",
+    "repo": "google/gemma-4-E4B-it-qat-q4_0-gguf",
+    "revision": "4b4a2c1d584be7264f87aac328a1bc739ce81b6c",
+    "filename": "gemma-4-E4B_q4_0-it.gguf",
+    "nbytes": 5154941280,
+    "sha256": "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee",
+    "ram": 7.5,
+    "vram": 6.5,
+    "bundled": true
+  },
+  {
+    "name": "Gemma 4 12B",
+    "quant": "QAT Q4_0",
+    "repo": "google/gemma-4-12B-it-qat-q4_0-gguf",
+    "revision": "29d097773436b69ff9feafd636ab4cf873786537",
+    "filename": "gemma-4-12b-it-qat-q4_0.gguf",
+    "nbytes": 6975879296,
+    "sha256": "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
+    "ram": 10,
+    "vram": 8.5
+  },
+  {
+    "name": "Gemma 4 26B-A4B",
+    "quant": "QAT Q4_0",
+    "repo": "google/gemma-4-26B-A4B-it-qat-q4_0-gguf",
+    "revision": "d1c082be9cf3c8a514acf63b8761f4b41935842e",
+    "filename": "gemma-4-26B_q4_0-it.gguf",
+    "nbytes": 14439363584,
+    "sha256": "3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d",
+    "ram": 18,
+    "vram": 16.5
+  },
+  {
+    "name": "Gemma 4 31B",
+    "quant": "QAT Q4_0",
+    "repo": "google/gemma-4-31B-it-qat-q4_0-gguf",
+    "revision": "59dde24573e7e61570dba08b18a2e1fe246955ed",
+    "filename": "gemma-4-31B_q4_0-it.gguf",
+    "nbytes": 17651001568,
+    "sha256": "179cfb99212709597eae5929112cfca677e1bbf566178b479ae1da0c4772874b",
+    "ram": 22,
+    "vram": 20.5
+  }
+]

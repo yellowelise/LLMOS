@@ -1,20 +1,23 @@
---- a/tools/main/main.cpp
-+++ b/tools/main/main.cpp
-@@ -8,2 +8,3 @@
- #include <cstdio>
+--- a/tools/cli/cli-context.cpp
++++ b/tools/cli/cli-context.cpp
+@@ -11,4 +11,5 @@
+ #include <algorithm>
+ #include <cctype>
 +#include <cstdlib>
- #include <cstring>
-@@ -889,2 +890,13 @@
-                 } else { // Add tokens to embd only if the input buffer is non-empty
-+                    // Redraw the submitted turn before streaming the answer.
-+                    if (const char * header = std::getenv("LLMOS_TURN_HEADER")) {
-+                        std::fputs(header, stdout);
-+                        for (unsigned char ch : buffer) {
-+                            if (ch == '\n' || ch == '\t' || (ch >= 32 && ch != 127)) {
-+                                std::fputc(ch, stdout);
-+                            }
-+                        }
-+                        std::fputs("\n\nAssistente\n", stdout);
-+                        std::fflush(stdout);
+ #include <filesystem>
+ #include <fstream>
+@@ -620,4 +621,14 @@
+         // generate response
+         if (add_user_msg) {
++            if (const char * header = std::getenv("LLMOS_TURN_HEADER")) {
++                std::string visible;
++                for (unsigned char ch : buffer) {
++                    if (ch == '\n' || ch == '\t' || (ch >= 32 && ch != 127)) {
++                        visible.push_back(ch);
 +                    }
-                     // append input suffix if any
++                }
++                console::log("%s%s\n\nAssistente\n", header, visible.c_str());
++                console::flush();
++            }
+             push_user_message(cur_msg);
+             write_output_file(string_format("User:\n%s\n\n", cur_msg.c_str()));

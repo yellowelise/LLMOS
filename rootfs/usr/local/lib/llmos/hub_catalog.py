@@ -46,6 +46,11 @@ class Weight:
         return PurePosixPath(self.repo, self.revision, self.filename)
 
 
+def is_model_gguf(filename):
+    name = filename.lower()
+    return name.endswith(".gguf") and "mmproj" not in name and not re.search(r"-\d+-of-\d+\.gguf$", name)
+
+
 def gguf_weights(repo, info, quant, max_gb):
     revision = info["sha"]
     if not re.fullmatch(r"[a-f0-9]{40}", revision):
@@ -54,9 +59,8 @@ def gguf_weights(repo, info, quant, max_gb):
     for item in info.get("siblings", []):
         name = item["rfilename"]
         base = PurePosixPath(name).name.lower()
-        if (not base.endswith(".gguf") or not name.isprintable() or "\\" in name
-                or any(s in ("", ".", "..") for s in name.split("/"))
-                or "mmproj" in base or re.search(r"-\d+-of-\d+\.gguf$", base)):
+        if (not is_model_gguf(base) or not name.isprintable() or "\\" in name
+                or any(s in ("", ".", "..") for s in name.split("/"))):
             continue
         if quant and not re.search(r"(?:^|[^a-z0-9])" + quant.lower() + r"(?:[^a-z0-9]|$)", base):
             continue
@@ -106,7 +110,7 @@ def model_label(item):
     return f"{item['id']}{size} · {item.get('downloads', 0):,} download"
 
 
-def select_variant(engine, repo, filters, choose):
+def select_variant(engine, repo, filters, choose, weight_label=None):
     if engine == "exllamav3":
         refs, _ = request(f"{MODELS}/{repo}/refs")
         branches = sorted(refs.get("branches", []), key=lambda b: b["name"])
@@ -131,7 +135,7 @@ def select_variant(engine, repo, filters, choose):
             notice("Nessun GGUF a file singolo con questi filtri. Cambia modello o quantizzazione.")
             return None
         weight = pick_item("File GGUF · dal più piccolo", weights,
-                           lambda w: f"{w.filename} · {w.nbytes / 1e9:.2f} GB", choose)
+                           weight_label or (lambda w: f"{w.filename} · {w.nbytes / 1e9:.2f} GB"), choose)
         return (repo, info["sha"], weight) if weight else None
     info, _ = request(f"{MODELS}/{repo}?blobs=true")
     files = {item["rfilename"]: item.get("size", 0) for item in info.get("siblings", [])}
@@ -146,7 +150,7 @@ def select_variant(engine, repo, filters, choose):
     return repo, info["sha"] if engine == "unsloth" else "main", None
 
 
-def results(engine, filters, choose):
+def results(engine, filters, choose, weight_label=None):
     urls = [search_url(engine, filters)]
     pages = []
     page = 0
@@ -173,7 +177,7 @@ def results(engine, filters, choose):
         if index is None:
             return None
         if index < len(rows):
-            selection = select_variant(engine, rows[index]["id"], filters, choose)
+            selection = select_variant(engine, rows[index]["id"], filters, choose, weight_label)
             if selection:
                 return selection
             continue
@@ -183,7 +187,7 @@ def results(engine, filters, choose):
         page += 1 if action == "Pagina successiva" else -1
 
 
-def browse(engine, choose):
+def browse(engine, choose, *, weight_label=None):
     filters = dict(search="", size="", language="", sort="downloads", quant="", max_gb=0)
     options = {
         "size": [("Qualsiasi", "")] + [(f"Fino a {n}B", f"{n}B") for n in (1, 3, 8, 14, 32, 70)],
@@ -206,7 +210,7 @@ def browse(engine, choose):
             return None
         if index == 0:
             try:
-                selection = results(engine, filters, choose)
+                selection = results(engine, filters, choose, weight_label)
             except ValueError as err:
                 notice(err)
                 continue

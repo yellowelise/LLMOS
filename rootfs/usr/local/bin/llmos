@@ -8,6 +8,7 @@ import json
 import os
 import re
 import socket
+import stat
 import time
 from pathlib import Path
 import shutil
@@ -25,31 +26,16 @@ import hub_catalog
 from console_ui import chat_turn, clean, heading, interactive, notice, pause, screen
 
 @dataclass(frozen=True)
-class Model:
-    size: str
-    revision: str
-    sha256: str
-    nbytes: int
+class Model(hub_catalog.Weight):
+    name: str
+    quant: str
     ram: float
     vram: float
-
-    @property
-    def name(self):
-        return f"Qwen2.5-{self.size}-Instruct"
-
-    @property
-    def filename(self):
-        return f"{self.name}-Q4_K_M.gguf"
+    bundled: bool = False
 
 
-MODELS = (
-    Model("0.5B", "41ba88dbac95fed2528c92514c131d73eb5a174b",
-          "6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653", 397808192, 0.9, 0.9),
-    Model("3B", "f302c64a2269a69fb27b2f9473b362f5bb8e78d8",
-          "9c9f56a391a3abbd5b89d0245bf6106081bcc3173119d4229235dd9d23253f94", 1929903264, 3.5, 3.1),
-    Model("7B", "8911e8a47f92bac19d6f5c64a2e2095bd2f7d031",
-          "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423", 4683074240, 7.0, 6.1),
-)
+CATALOG = Path(__file__).resolve().parents[1] / "share/llmos/gguf-models.json"
+MODELS = tuple(Model(**entry) for entry in json.loads(CATALOG.read_text()))
 PROVIDERS = {
     "OpenRouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
     "Regolo.ai": ("https://api.regolo.ai/v1", "REGOLO_API_KEY"),
@@ -102,11 +88,12 @@ def recommendation(report=print):
     report(f"RAM disponibile {ram:.1f} GiB")
     if gpu:
         report(f"{gpu[1]} · {gpu[2]:.1f} GiB di VRAM libera")
-    for model in reversed(MODELS):
+    largest_first = sorted(MODELS, key=lambda model: model.nbytes, reverse=True)
+    for model in largest_first:
         if gpu and CUDA.is_file() and ram >= 0.9 and gpu[2] >= model.vram:
             report(f"Consigliato {model.name} su CUDA · contesto 2048")
             return model
-    for model in reversed(MODELS):
+    for model in largest_first:
         if ram >= model.ram:
             report(f"Consigliato {model.name} su CPU · contesto 2048")
             return model
@@ -114,12 +101,41 @@ def recommendation(report=print):
     return None
 
 
-def model_path(model):
-    for folder in (SHARED, CACHE):
-        path = folder / model.filename
-        if path.is_file() and path.stat().st_size == model.nbytes:
-            return path
-    return None
+def model_path(model, local_files):
+    matches = (path for path, size in local_files if path.name == model.filename and size == model.nbytes)
+    return min(matches, key=lambda p: (p.parent != SHARED, p.parent != CACHE), default=None)
+
+
+def local_ggufs():
+    # La cache del catalogo contiene sottocartelle per repository e revisione.
+    # Delle condivisioni generiche leggiamo solo la radice e la cartella hub.
+    folders = {SHARED: "*", CACHE: "*", CACHE / "hub": "**/*"}
+    mounts = subprocess.run(["findmnt", "--json", "--list", "--types", "9p,virtiofs",
+                             "--output", "TARGET"], capture_output=True, text=True)
+    if mounts.returncode == 0:
+        for mount in json.loads(mounts.stdout)["filesystems"]:
+            folder = Path(mount["target"])
+            if folder.name == "hub":
+                folders[folder] = "**/*"
+            else:
+                folders.setdefault(folder, "*")
+                folders[folder / "hub"] = "**/*"
+
+    preset_sizes = {m.filename: m.nbytes for m in MODELS}
+    files = {}
+    for folder, pattern in folders.items():
+        for path in folder.glob(pattern):
+            if not hub_catalog.is_model_gguf(path.name):
+                continue
+            try:
+                info = path.stat()
+            except OSError:
+                continue  # Un volume rimovibile può essere scollegato durante la lettura.
+            if path.name in preset_sizes and info.st_size != preset_sizes[path.name]:
+                continue
+            if stat.S_ISREG(info.st_mode) and os.access(path, os.R_OK):
+                files.setdefault((info.st_dev, info.st_ino), (path, info.st_size))
+    return sorted(files.values(), key=lambda item: (item[0].name.casefold(), item[0]))
 
 
 def download(model, url, target):
@@ -148,46 +164,67 @@ def download(model, url, target):
 def select_gguf(*, suggest_for_chat=True, detail=""):
     info = [detail] if detail else []
     preferred = recommendation(info.append) if suggest_for_chat else None
-    labels = [f"{m.name} Q4_K_M · {m.nbytes / 1e9:.2f} GB"
-              + (" · disponibile" if model_path(m) else " · Hugging Face")
-              + (" · consigliato" if m == preferred else "") for m in MODELS]
-    index = choose("Modello locale", ["Cerca su Hugging Face"] + labels +
-                   ["GGUF scaricati dal catalogo", "Apri un altro file GGUF"], "\n".join(info))
+    files = local_ggufs()
+    available = {model: model_path(model, files) for model in MODELS}
+    models = sorted(MODELS, key=lambda m: available[m] is None)
+    labels = []
+    for model in models:
+        status = "Pronto offline" if available[model] else "Da scaricare"
+        label = f"{status} · {model.name} {model.quant} · {model.nbytes / 1e9:.2f} GB"
+        labels.append(label + (" · consigliato" if model == preferred else ""))
+    index = choose("Modello locale", labels + ["Cerca su Hugging Face"] +
+                   ["GGUF disponibili offline", "Apri un altro file GGUF"], "\n".join(info))
     if index is None:
         return
     hub_cache = CACHE / "hub"
-    if index == 0:
-        selection = hub_catalog.browse("gguf", choose)
+    if index == len(models):
+        presets = {m.sha256: m for m in models}
+
+        def cached_weight(weight):
+            preset = presets.get(weight.sha256)
+            if preset and available[preset]:
+                return available[preset]
+            target = hub_cache / weight.cache_name
+            try:
+                info = target.stat()
+            except OSError:
+                return None
+            if stat.S_ISREG(info.st_mode) and info.st_size == weight.nbytes and os.access(target, os.R_OK):
+                return target
+
+        def weight_label(weight):
+            status = "Pronto offline" if cached_weight(weight) else "Da scaricare"
+            return f"{status} · {weight.filename} · {weight.nbytes / 1e9:.2f} GB"
+
+        selection = hub_catalog.browse("gguf", choose, weight_label=weight_label)
         if not selection:
             return
         _, _, weight = selection
-        for preset in MODELS:
-            if weight.sha256 == preset.sha256 and (existing := model_path(preset)):
-                print("Già disponibile su questo sistema.")
-                return existing, preset
+        if existing := cached_weight(weight):
+            return existing, presets.get(weight.sha256)
         path = hub_cache / weight.cache_name
-        if path.is_file() and path.stat().st_size == weight.nbytes:
-            return path, None
         if input(f"Scaricare {weight.filename} ({weight.nbytes / 1e9:.2f} GB)? [s/N] ").lower() != "s":
             return
-        return download(weight, weight.url, path), None
-    if index == len(MODELS) + 1:
-        files = sorted(p for p in hub_cache.rglob("*") if p.suffix.lower() == ".gguf" and p.is_file())
+        return download(weight, weight.url, path), presets.get(weight.sha256)
+    if index == len(models) + 1:
         if not files:
-            notice("Nessun GGUF scaricato dal catalogo.")
+            notice("Nessun modello GGUF trovato su questo sistema.")
             return
-        path = hub_catalog.pick_item("GGUF disponibili offline", files,
-                                     lambda p: f"{p.relative_to(hub_cache).parts[0]}/{p.name} · {p.stat().st_size / 1e9:.2f} GB",
-                                     choose)
-        return (path, None) if path else None
-    model = MODELS[index - 1] if index <= len(MODELS) else None
+        item = hub_catalog.pick_item("GGUF disponibili offline", files,
+                                    lambda entry: f"{entry[0].name} · {entry[1] / 1e9:.2f} GB · {entry[0].parent}",
+                                    choose)
+        if item:
+            path, size = item
+            preset = next((m for m in models if (m.filename, m.nbytes) == (path.name, size)), None)
+            return path, preset
+        return
+    model = models[index] if index < len(models) else None
     if model:
-        path = model_path(model)
+        path = available[model]
         if not path:
-            if input("Scaricare il modello? [s/N] ").strip().lower() != "s":
+            if input(f"Scaricare {model.name} da Hugging Face ({model.nbytes / 1e9:.2f} GB)? [s/N] ").strip().lower() != "s":
                 return
-            url = f"https://huggingface.co/bartowski/{model.name}-GGUF/resolve/{model.revision}/{model.filename}"
-            path = download(model, url, CACHE / model.filename)
+            path = download(model, model.url, CACHE / model.filename)
     else:
         path = Path(input("Percorso GGUF › ").strip()).expanduser().resolve()
         if path.suffix.lower() != ".gguf" or not path.is_file():
@@ -201,7 +238,7 @@ def llama():
         return
     path, model = selection
     _, gpu = hardware()
-    engine, layers = CPU, "0"
+    engine = CPU
     env = os.environ.copy()
     if gpu and CUDA.is_file():
         fits = model is not None and gpu[2] >= model.vram
@@ -210,17 +247,17 @@ def llama():
         if index is None:
             return
         if options[index] == "CUDA":
-            engine, layers = CUDA, "99"
+            engine = CUDA
             env["CUDA_VISIBLE_DEVICES"] = str(gpu[0])
     title = "llama.cpp · " + path.name
     screen(title, "Ctrl+C per interrompere.")
     env.pop("LLMOS_TURN_HEADER", None)
     if interactive():
         env["LLMOS_TURN_HEADER"] = "\033[2J\033[H" + heading(title) + "\nCtrl+C per interrompere.\n\nTu\n"
-    args = [engine, "-m", path, "-cnv", "-c", "2048", "--offline", "--no-display-prompt",
+    args = [engine, "-m", path, "-c", "2048", "--offline", "--no-display-prompt",
             "-sys", "Rispondi in italiano, salvo diversa richiesta."]
-    if engine == CUDA:
-        args.extend(["-ngl", layers])
+    if not interactive():
+        args.append("--simple-io")
     with tempfile.TemporaryFile(mode="w+") as log:
         # llama-cli disattiva eco e modalità canonica durante la chat.
         tty_fd = sys.stdin.fileno() if sys.stdin.isatty() else None
@@ -506,12 +543,24 @@ def local_project(folder):
             agent("opencode", folder, args=["--standalone"], env=env)
 
 
+def chat(action):
+    if interactive() and os.environ.get("TERM") == "linux" and not os.environ.get("TMUX"):
+        # La console virtuale Linux richiede un buffer per rileggere le righe uscite dallo schermo.
+        with tempfile.TemporaryDirectory(prefix="llmos-chat-") as state:
+            subprocess.run(["tmux", "-S", f"{state}/socket", "-f", "/usr/local/share/llmos/chat.tmux.conf",
+                            "new-session", sys.executable, __file__, action], check=True)
+    elif action == "locale":
+        local()
+    else:
+        cloud(action)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("azione", nargs="?", default="menu", choices=["menu", "hardware", "locale", "progetto", "opencode-locale", "aggiorna", *CLIENTS.values(), *PROVIDERS])
     action = parser.parse_args().azione
-    tasks = {"hardware": recommendation, "locale": local, "aggiorna": lambda: subprocess.run(["llmos-update"], check=True),
-             **{p: (lambda name=p: cloud(name)) for p in PROVIDERS}}
+    tasks = {"hardware": recommendation, "aggiorna": lambda: subprocess.run(["llmos-update"], check=True),
+             **{p: (lambda name=p: chat(name)) for p in ("locale", *PROVIDERS)}}
     if action != "menu":
         if action in tasks:
             tasks[action]()
