@@ -15,12 +15,14 @@ cp "$repo/rootfs/etc/profile.d/"*.sh "$pkg/etc/profile.d/"
 install -m644 "$repo/rootfs/usr/lib/systemd/system/llmos-font.service" "$pkg/usr/lib/systemd/system/"
 chmod 755 "$pkg/usr/local/bin/"* "$pkg/usr/local/sbin/"* "$pkg/usr/local/lib/llmos/install-"*
 bash "$repo/scripts/client-bundle.sh" "$pkg"
-cat >"$pkg/DEBIAN/control" <<'CONTROL'
+browser_deps=$(paste -sd, "$repo/scripts/browser-packages")
+cat >"$pkg/DEBIAN/control" <<CONTROL
 Package: llmos-console
-Version: 2.5.6
+Version: 2.6.0
 Architecture: amd64
 Maintainer: LLMOS
-Depends: python3, python3-venv, python3-dev, gcc, curl, ca-certificates, sudo, util-linux, kbd, console-setup-linux, git, network-manager, exfatprogs, tmux
+Depends: python3, python3-venv, python3-dev, gcc, curl, ca-certificates, sudo, util-linux, kbd, console-setup-linux, git, network-manager, exfatprogs, tmux, $browser_deps
+Recommends: pulseaudio | pipewire-pulse
 Description: Console AI LLMOS per Debian 13 amd64 e client da terminale
 CONTROL
 cat >"$pkg/DEBIAN/postinst" <<'POSTINST'

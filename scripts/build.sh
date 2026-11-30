@@ -97,7 +97,7 @@ chmod 755 "$work/init/usr/bin/llmos-welcome"
 chmod u+w "$media/install/initrd.gz"
 (cd "$work/init"; find . -type f -print0 | cpio --null -o --format=newc --owner=0:0 | gzip -n) >> "$media/install/initrd.gz"
 mksquashfs "$root" "$media/live/filesystem.squashfs" -comp zstd -Xcompression-level 10 -noappend -no-progress -processors "${LLMOS_JOBS:-4}"
-name=LLMOS-13.8-r2.5.6-live-amd64.iso
+name=LLMOS-13.8-r2.6.0-live-amd64.iso
 xorriso -osirrox on -indev debian.iso -extract / "$work/tree"
 chmod -R u+w "$work/tree"
 cp -r "$media/." "$work/tree/"

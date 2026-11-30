@@ -2,7 +2,7 @@
 
 **Qwen2.5 0.5B e Gemma 4 E4B sono pronti per la chat offline al primo avvio.** LLMOS porta sul tuo PC un ambiente Debian con una console in italiano. Puoi avviarlo da USB, scaricare altri modelli da Hugging Face in base al tuo hardware o aprire un agente di coding direttamente nella cartella del progetto.
 
-`R2.5.6` · `Debian Live 13.8` · `x86-64` · `BIOS e UEFI` · `CPU e NVIDIA CUDA`
+`R2.6.0` · `Debian Live 13.8` · `x86-64` · `BIOS e UEFI` · `CPU e NVIDIA CUDA`
 
 > [!WARNING]
 > **LLMOS è un progetto sperimentale. Puoi cancellare definitivamente un intero disco, inclusi il sistema operativo e tutti i tuoi dati.** Scrivere l’immagine sul dispositivo sbagliato, scegliere il partizionamento guidato dell’intero disco o formattare la partizione sbagliata può cancellare un HDD, un SSD o una chiavetta. Prima di procedere, verifica di avere una copia recuperabile dei dati su un altro supporto. Se hai dubbi su quale disco o partizione scegliere, annulla. Per la prima prova puoi avviare la ISO in una macchina virtuale con il solo lettore ottico virtuale.
@@ -15,7 +15,13 @@
 
 ## Cosa puoi fare con LLMOS
 
-### Novità della R2.5.6
+### Browser nella R2.6.0
+
+Dal menu principale scegli **2 · Apri browser** per avviare Firefox ESR in italiano. La sessione grafica usa JWM e si apre solo su richiesta. Per navigare sul web collega il PC alla rete. Dalla voce **Rete** della console puoi configurare il Wi-Fi prima di aprire Firefox.
+
+Scegli **Apri console LLMOS** nella barra in basso per aprire la chat accanto al browser. Per portare un testo da Firefox alla chat, copialo con **Ctrl+C**, passa alla console con **Alt+Tab** e incollalo con **Maiusc+Ins**. Il pulsante **Firefox** apre un’altra finestra. **Torna alla console** chiude l’intera sessione grafica, comprese le chat aperte al suo interno, e riporta al menu testuale. Sulla live il profilo del browser è temporaneo come gli altri file nella home.
+
+### Chat offline nella R2.5.6
 
 Nelle chat sulla console Linux, anche in QEMU, premi **PagSu** per rileggere una risposta lunga. Usa **PagSu** e **PagGiù** per scorrere e **Esc** per tornare al messaggio corrente. Puoi rileggere le righe precedenti anche durante la generazione.
 
@@ -27,7 +33,7 @@ La console mostra un menu alla volta. La schermata principale indica il progetto
 
 In chat, quando invii un messaggio, lo schermo si ridisegna. Sotto **Tu** resta la domanda e sotto **Assistente** compare la risposta. Il modello conserva il contesto dei turni precedenti. Nelle chat con LocalAI, con i provider remoti e con i motori Python, usa `/nuova` per azzerare la conversazione o `/esci` per uscire. Con llama.cpp usa Ctrl+C per interrompere.
 
-Su un sistema installato puoi aggiornare alla **console 2.5.6**. Se usi un binario llama.cpp compilato per CUDA, esegui di nuovo `sudo llmos-setup cuda` dopo l’aggiornamento per usare il motore aggiornato anche su GPU. [Aggiornare la console](#aggiornamenti)
+Su un sistema installato puoi aggiornare alla **console 2.6.0**. Se usi un binario llama.cpp compilato per CUDA, esegui di nuovo `sudo llmos-setup cuda` dopo l’aggiornamento per usare il motore aggiornato anche su GPU. [Aggiornare la console](#aggiornamenti)
 
 ### Novità della R2.4
 
@@ -50,10 +56,10 @@ Su un sistema installato puoi aggiornare alla **console 2.5.6**. Se usi un binar
 
 ## Primo avvio
 
-**Prima prova in VM.** La ISO R2.5.6 con entrambi i modelli pesa circa 10,76 GB. Dopo aver [costruito la ISO](#ricostruire-la-iso), su un host con QEMU installato puoi avviare la console con 10 GiB di RAM e la rete scollegata. Seleziona **LLMOS Live / Console AI → Chat locale → llama.cpp**, poi una delle prime due voci contrassegnate **Pronto offline**.
+**Prima prova in VM.** Dopo aver [costruito la ISO](#ricostruire-la-iso), su un host con QEMU installato puoi avviare la console con 10 GiB di RAM e la rete virtuale attiva per provare Firefox. Per la chat offline seleziona **LLMOS Live / Console AI → Chat locale → llama.cpp**, poi una delle prime due voci contrassegnate **Pronto offline**.
 
 ```sh
-qemu-system-x86_64 -m 10240 -smp 2 -nic none -boot d -cdrom dist/LLMOS-13.8-r2.5.6-live-amd64.iso
+qemu-system-x86_64 -m 10240 -smp 2 -nic user,model=virtio-net-pci -boot d -cdrom dist/LLMOS-13.8-r2.6.0-live-amd64.iso
 ```
 
 Questa conversazione è stata catturata nella live R2.5 avviata in QEMU con la rete scollegata. La risposta arriva dal Qwen incluso in quella versione.
@@ -62,7 +68,7 @@ Questa conversazione è stata catturata nella live R2.5 avviata in QEMU con la r
 
 Su Windows puoi scrivere la ISO con Rufus. Seleziona una chiavetta da almeno 16 GB che puoi cancellare, scegli la ISO e, se richiesto, usa la modalità immagine DD. Al riavvio seleziona la chiavetta dal menu di boot del PC. In una macchina virtuale puoi montare direttamente la ISO come lettore ottico.
 
-1. Verifica la ISO usando il file SHA-256 in `dist/`. Su Windows usa `Get-FileHash .\dist\LLMOS-13.8-r2.5.6-live-amd64.iso`. Su Linux esegui `sha256sum -c LLMOS-13.8-r2.5.6-live-amd64.iso.sha256` dalla directory `dist`.
+1. Verifica la ISO usando il file SHA-256 in `dist/`. Su Windows usa `Get-FileHash .\dist\LLMOS-13.8-r2.6.0-live-amd64.iso`. Su Linux esegui `sha256sum -c LLMOS-13.8-r2.6.0-live-amd64.iso.sha256` dalla directory `dist`.
 2. Collega la ISO a una VM oppure scrivila come immagine disco su una chiavetta da almeno 16 GB. La scrittura sostituisce il contenuto della chiavetta.
 3. Dal menu firmware avvia il supporto. **LLMOS Live / Console AI** apre l'ambiente temporaneo. Seleziona **Chat locale → llama.cpp** e poi **Gemma 4 E4B**. Per tornare alla shell premi Invio nel menu. Digita `llmos` per riaprirlo.
 4. **Rete** apre `nmtui` per Ethernet e Wi-Fi. La disponibilità del Wi-Fi dipende dal driver e dal firmware della scheda. Per controllare la connessione usa `nmcli device status`. Per aggiornare il sistema installato usa `sudo apt update && sudo apt upgrade`.
@@ -179,7 +185,7 @@ La ISO include OpenCode (`opencode`), Codex (`codex`), Claude Code (`claude`) e 
 
 ## Aggiornamenti
 
-Apri **Aggiornamenti** o digita `llmos-update`. La voce **Debian** aggiorna i pacchetti APT sul sistema installato. **Quattro client AI** installa le versioni correnti in una directory utente e le attiva dopo aver verificato tutti e quattro gli eseguibili. Dalla shell riapri la sessione di login dopo il primo aggiornamento. **Console LLMOS** applica un pacchetto di rilascio locale con `llmos-update console /percorso/llmos-console_2.5.6_amd64.deb`. Su un’installazione R1 usa direttamente `sudo apt install ./llmos-console_2.5.6_amd64.deb` dalla directory del pacchetto. Per aggiungere la partizione progetti a una vecchia chiavetta occorre scrivere l’immagine R2. Dopo un aggiornamento della console, la voce **Motori opzionali installati** (`llmos-update motori`) riapplica le ricette fissate nel pacchetto per i runtime utente già presenti. TensorRT-LLM usa la versione del container indicata dalla console. Per ricompilare llama.cpp con CUDA esegui `sudo llmos-setup cuda`.
+Apri **Aggiornamenti** o digita `llmos-update`. La voce **Debian** aggiorna i pacchetti APT sul sistema installato. **Quattro client AI** installa le versioni correnti in una directory utente e le attiva dopo aver verificato tutti e quattro gli eseguibili. Dalla shell riapri la sessione di login dopo il primo aggiornamento. **Console LLMOS** applica un pacchetto di rilascio locale con `llmos-update console /percorso/llmos-console_2.6.0_amd64.deb`. Su un’installazione R1 usa direttamente `sudo apt install ./llmos-console_2.6.0_amd64.deb` dalla directory del pacchetto. Per aggiungere la partizione progetti a una vecchia chiavetta occorre scrivere l’immagine R2. Dopo un aggiornamento della console, la voce **Motori opzionali installati** (`llmos-update motori`) riapplica le ricette fissate nel pacchetto per i runtime utente già presenti. TensorRT-LLM usa la versione del container indicata dalla console. Per ricompilare llama.cpp con CUDA esegui `sudo llmos-setup cuda`.
 
 ## Ricostruire la ISO
 
@@ -191,12 +197,14 @@ sudo apt install git build-essential cmake xorriso squashfs-tools cpio curl ca-c
 git clone https://github.com/yellowelise/LLMOS.git
 cd LLMOS
 sudo bash scripts/build.sh
-(cd dist && sha256sum -c LLMOS-13.8-r2.5.6-live-amd64.iso.sha256)
+(cd dist && sha256sum -c LLMOS-13.8-r2.6.0-live-amd64.iso.sha256)
 ```
 
 Per cambiare la capacità del volume progetti imposta ad esempio `sudo env LLMOS_DATA_MIB=8192 bash scripts/build.sh`. La ISO cresce della dimensione scelta. Il risultato e il checksum sono in `dist/`. La build standard produce la ISO e il suo checksum. Il profilo NVIDIA aggiunge un secondo filesystem compresso con driver e moduli compilati per il kernel della live. La build confronta gli input con digest fissati nella ricetta e riusa la cache in `/var/cache/llmos`. Se Debian ha archiviato la point release, imposta `DEBIAN_IMAGE_MIRROR` sulla directory `amd64/iso-hybrid` del suo archivio. I pacchetti di rete sono risolti dai repository Debian al momento della build. La grafica originale per LLMOS è in `branding/reactor.png`, il tema GRUB e la variante BIOS sono composti da `scripts/artwork.py`.
 
 ## Collaudo R2
+
+La ISO R2.6.0 collaudata pesa **10,91 GB** e include Firefox ESR, Qwen2.5 0.5B e Gemma 4 E4B. In QEMU con 10 GiB di RAM abbiamo aperto il sito Debian in Firefox, copiato il suo indirizzo nella console e avviato Gemma su CPU con il browser aperto. Dopo il ritorno al menu testuale abbiamo verificato dalla shell che Firefox, JWM e Xorg si fossero chiusi.
 
 La R2.5.6 è stata provata in QEMU con 10 GiB di RAM e rete scollegata. Il menu di llama.cpp mostrava Qwen2.5 0.5B e Gemma 4 E4B come **Pronto offline** e gli altri sei modelli come **Da scaricare**. Entrambi i modelli inclusi hanno generato una risposta su CPU. Alla domanda «quanto fa due più due», Gemma ha risposto «quattro» e Qwen ha risposto erroneamente «2».
 

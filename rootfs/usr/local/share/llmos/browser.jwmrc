@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<JWM>
+  <StartupCommand>firefox-esr --new-window about:newtab</StartupCommand>
+  <Desktops width="1" height="1"><Background type="solid">#17212b</Background></Desktops>
+  <Group><Class>^firefox-esr$</Class><Option>maximized</Option></Group>
+  <Tray x="0" y="-1" height="36">
+    <TrayButton label="Firefox">exec:firefox-esr --new-window about:newtab</TrayButton>
+    <TrayButton label="Apri console LLMOS">exec:xterm -title LLMOS -fa Monospace -fs 12 -bg '#121820' -fg white -sl 10000 -xrm 'XTerm*selectToClipboard: true' -e /usr/local/bin/llmos</TrayButton>
+    <TaskList/>
+    <TrayButton label="Torna alla console">exec:jwm -exit</TrayButton>
+  </Tray>
+  <TrayStyle>
+    <Font>DejaVu Sans-11</Font><Foreground>#f5f7fa</Foreground><Background>#253241</Background>
+    <Active><Foreground>#ffffff</Foreground><Background>#37516a</Background></Active>
+  </TrayStyle>
+  <Key mask="A" key="Tab">nextstacked</Key>
+  <Key mask="A" key="F4">close</Key>
+</JWM>

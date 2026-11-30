@@ -555,6 +555,21 @@ def chat(action):
         cloud(action)
 
 
+def open_browser():
+    if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+        subprocess.Popen(["firefox-esr", "--new-window", "about:newtab"], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return
+    tty = os.ttyname(sys.stdin.fileno()) if sys.stdin.isatty() else ""
+    vt = re.fullmatch(r"/dev/tty([1-9][0-9]*)", tty)
+    if not vt:
+        raise ValueError("Apri il browser dalla console locale del PC.")
+    if os.geteuid() == 0:
+        raise ValueError("Accedi alla console con un utente normale per aprire il browser.")
+    subprocess.run(["startx", "/usr/bin/jwm", "-f", "/usr/local/share/llmos/browser.jwmrc",
+                    "--", f"vt{vt[1]}", "-keeptty", "-nolisten", "tcp"], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("azione", nargs="?", default="menu", choices=["menu", "hardware", "locale", "progetto", "opencode-locale", "aggiorna", *CLIENTS.values(), *PROVIDERS])
@@ -574,7 +589,7 @@ def main():
         return
     folder = None
     while True:
-        labels = ["Chat locale · scegli motore", *PROVIDERS, *CLIENTS, "Scegli o crea progetto", "Hardware", "Rete", "Aggiornamenti", "Shell Debian", LOCAL_PROJECT]
+        labels = ["Chat locale · scegli motore", "Apri browser", *PROVIDERS, *CLIENTS, "Scegli o crea progetto", "Hardware", "Rete", "Aggiornamenti", "Shell Debian", LOCAL_PROJECT]
         index = choose("Ambiente di lavoro", labels, f"Progetto · {folder.name}" if folder else "")
         if index is None:
             return
@@ -594,6 +609,8 @@ def main():
                     subprocess.run(["/bin/bash"], cwd=folder)
                 else:
                     return
+            elif selected == "Apri browser":
+                open_browser()
             elif selected == "Rete":
                 subprocess.run(["sudo", "nmtui"], check=True)
             else:
